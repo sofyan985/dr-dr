@@ -174,7 +174,8 @@
   .overlay input { border-color: #dfe7e2; }
   .overlay .primary { border-radius: 12px; }
   .overlay .ghost { background: #eef3f0; border-radius: 12px; }
-  #tabs { display: none; }   /* one simple grid, no sections */
+  #tabs { display: none; }
+  .s-brand .tag, .st .by, .stack, .overlay small { display: none; }   /* one simple grid, no sections */
   .s-top { padding-bottom: 14px; }
 </style>
 </head>
@@ -219,15 +220,15 @@
     <div class="tile" id="tAvail"><div class="lbl">Availability</div><div class="val" id="vAvail">–</div></div>
     <div class="tile" id="tSec"><div class="lbl">Privacy</div><div class="val" id="vSec">–</div></div>
   </div>
-  <div class="card"><h3>Top query latency (ms, log) · live from the database</h3><canvas id="chart" width="600" height="150"></canvas></div>
+  <div class="card"><h3>Latency</h3><canvas id="chart" width="600" height="150"></canvas></div>
   <div class="controls">
     <button id="sabotage">💥 SABOTAGE</button>
     <button data-s="index">Delete index</button><button data-s="lock">Freeze shop</button><button data-s="leak">Open privacy hole</button>
     <button id="doctorBtn">Call doctor</button>
   </div>
-  <div class="card"><h3>Live notes</h3><div id="feed"></div></div>
-  <div class="card"><h3>Incidents · proof · reports · undo</h3><div id="history"></div></div>
-  <div class="card"><h3>Search past incidents (vector memory)</h3>
+  <div class="card"><h3>Live</h3><div id="feed"></div></div>
+  <div class="card"><h3>Incidents</h3><div id="history"></div></div>
+  <div class="card"><h3>Search incidents</h3>
     <div class="search"><input id="q" placeholder="e.g. why were stickers slow?" /><button id="qBtn">Search</button></div>
     <div id="results"></div></div>
   <div class="stack">Auth · Postgres + RLS · pg_stat_statements · pg_locks · pg_cron · pg_net · Vault · pgvector · Storage · Realtime · Edge Functions · OpenAI</div>
