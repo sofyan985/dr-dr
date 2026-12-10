@@ -114,10 +114,10 @@ create table incidents (
   id bigint generated always as identity primary key,
   started_at timestamptz not null default now(), ended_at timestamptz,
   status text not null default 'running',       -- running | healed | failed | nothing_wrong
-  problem text, action text, decided_by text,   -- decided_by: gemini | rules
+  problem text, action text, decided_by text,   -- decided_by: ai | rules
   before_ms numeric, after_ms numeric, summary text,
   symptoms text,                                 -- plain-text vital signs (what got embedded)
-  embedding extensions.vector(768),              -- Gemini embedding: the doctor's memory
+  embedding extensions.vector(768),              -- OpenAI embedding (768 dims): the memory
   heal_seconds numeric,
   report_path text,                              -- incident report file in Storage
   plan_before text, plan_after text,             -- proof: query plan before/after the fix
@@ -286,7 +286,7 @@ begin
 end $$;
 
 -- =====================================================================
--- 6) VITALS for the doctor: everything Gemini looks at
+-- 6) VITALS for the doctor: everything the AI looks at
 -- =====================================================================
 create or replace function doctor_snapshot() returns jsonb
 language plpgsql security definer set search_path = public, extensions set lock_timeout = '500ms'

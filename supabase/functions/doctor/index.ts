@@ -1,8 +1,8 @@
 // Edge Function "doctor"
-//  POST {}                         -> run one round: vitals -> memory -> Gemini -> fix -> verify + plan proof -> report
+//  POST {}                         -> run one round: vitals -> memory -> OpenAI -> fix -> verify + plan proof -> report
 //  POST {action:"search", q:"..."} -> semantic search over past incidents (pgvector)
 // Who may call it: the database itself (x-cron-secret header) or a signed-in engineer (Supabase Auth JWT).
-// If Gemini is slow/down/wrong, a rule-based doctor decides. The demo never breaks.
+// If the AI is slow/down/wrong, a rule-based doctor decides. The demo never breaks.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -10,13 +10,13 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const GEMINI_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
-const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
-const BACKUP_MODEL = "gemini-flash-latest";
-const EMBED_MODEL = Deno.env.get("GEMINI_EMBED_MODEL") ?? "gemini-embedding-001";
-const GEMINI_TIMEOUT_MS = Number(Deno.env.get("GEMINI_TIMEOUT_MS") ?? "12000");
+const OPENAI_KEY = Deno.env.get("OPENAI_API_KEY") ?? "";
+const MODEL = Deno.env.get("OPENAI_MODEL") ?? "gpt-5.4-mini";
+const BACKUP_MODEL = "gpt-4.1-mini";
+const EMBED_MODEL = Deno.env.get("OPENAI_EMBED_MODEL") ?? "text-embedding-3-small";
+const AI_TIMEOUT_MS = Number(Deno.env.get("AI_TIMEOUT_MS") ?? "12000");
 const CRON_SECRET = Deno.env.get("CRON_SECRET") ?? "";
-const G = "https://generativelanguage.googleapis.com/v1beta/models/";
+const OAI = "https://api.openai.com/v1/";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -56,41 +56,40 @@ function symptoms(s: Snap, before: { avg_ms: number; status: string; policy_drif
   ].filter(Boolean).join("; ");
 }
 
-async function gfetch(path: string, body: unknown, timeout = GEMINI_TIMEOUT_MS) {
+async function ofetch(path: string, body: unknown, timeout = AI_TIMEOUT_MS) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeout);
   try {
-    const r = await fetch(G + path, {
+    const r = await fetch(OAI + path, {
       method: "POST", signal: ctrl.signal,
-      headers: { "content-type": "application/json", "x-goog-api-key": GEMINI_KEY },
+      headers: { "content-type": "application/json", authorization: `Bearer ${OPENAI_KEY}` },
       body: JSON.stringify(body),
     });
-    if (!r.ok) throw new Error(`Gemini ${r.status}`);
+    if (!r.ok) throw new Error(`OpenAI ${r.status}`);
     return await r.json();
   } finally { clearTimeout(t); }
 }
 
+// 768-dim embeddings (text-embedding-3-small supports shorter vectors), stored in pgvector
 async function embed(text: string): Promise<number[] | null> {
-  if (!GEMINI_KEY) return null;
+  if (!OPENAI_KEY) return null;
   try {
-    const j = await gfetch(`${EMBED_MODEL}:embedContent`, {
-      model: `models/${EMBED_MODEL}`, content: { parts: [{ text }] },
-      taskType: "SEMANTIC_SIMILARITY", outputDimensionality: 768,
-    }, 8000);
-    return j.embedding.values;
+    const j = await ofetch("embeddings", { model: EMBED_MODEL, input: text, dimensions: 768 }, 8000);
+    return j.data[0].embedding;
   } catch { return null; }
 }
 
 const decisionSchema = {
-  type: "OBJECT",
+  type: "object",
+  additionalProperties: false,
   properties: {
-    action: { type: "STRING", enum: ["kill_blocker", "restore_policy", "create_index", "none"] },
-    diagnosis: { type: "STRING" }, evidence: { type: "STRING" }, narration: { type: "STRING" },
+    action: { type: "string", enum: ["kill_blocker", "restore_policy", "create_index", "none"] },
+    diagnosis: { type: "string" }, evidence: { type: "string" }, narration: { type: "string" },
   },
   required: ["action", "diagnosis", "evidence", "narration"],
 };
-async function askGemini(s: Snap, drift: boolean, pastCases: unknown[]) {
-  const prompt = `You are an on-call Postgres doctor for a live WhatsApp sticker shop on Supabase (tables: orders = 1M sticker purchases, stickers = catalog, customers = private buyer data).
+async function askAI(s: Snap, drift: boolean, pastCases: unknown[]) {
+  const prompt = `You are an on-call Postgres engineer for a live WhatsApp sticker shop on Supabase (tables: orders = 1M sticker purchases, stickers = catalog, customers = private buyer data).
 Read these vitals and pick exactly ONE treatment.
 Treatments you may choose (you cannot run anything else):
 - kill_blocker: stop sessions holding an exclusive lock on the orders or stickers table (fixes a frozen shop)
@@ -105,17 +104,21 @@ Write "diagnosis" and "narration" in plain simple English, calm and clear, no jo
 
 VITALS:
 ${JSON.stringify(s, null, 1)}`;
-  const body = {
-    contents: [{ parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.2, responseMimeType: "application/json", responseSchema: decisionSchema },
-  };
+  const body = (model: string, extra = {}) => ({
+    model,
+    messages: [{ role: "user", content: prompt }],
+    response_format: { type: "json_schema", json_schema: { name: "decision", strict: true, schema: decisionSchema } },
+    ...extra,
+  });
   let j;
-  try { j = await gfetch(`${MODEL}:generateContent`, body); }
+  try { j = await ofetch("chat/completions", body(MODEL, { reasoning_effort: "low" })); }
   catch (e) {
-    if (!String(e).includes("404")) throw e;
-    j = await gfetch(`${BACKUP_MODEL}:generateContent`, body);
+    const m = String(e);
+    if (m.includes("400")) j = await ofetch("chat/completions", body(MODEL));          // model doesn't take reasoning_effort
+    else if (m.includes("404")) j = await ofetch("chat/completions", body(BACKUP_MODEL)); // model name not available
+    else throw e;
   }
-  return JSON.parse(j.candidates[0].content.parts[0].text);
+  return JSON.parse(j.choices[0].message.content);
 }
 
 async function say(incident: number | null, message: string, kind = "info") {
@@ -172,7 +175,7 @@ Deno.serve(async (req) => {
     const sym = symptoms(snap, before);
     await note(`Vitals: ${sym}.`);
 
-    // ---- Memory: have I seen this before? (Gemini embedding + pgvector) ----
+    // ---- Memory: have I seen this before? (OpenAI embedding + pgvector) ----
     const vec = await embed(sym);
     let past: Snap[] = [];
     if (vec) {
@@ -185,25 +188,25 @@ Deno.serve(async (req) => {
       } else await note("Memory: no similar past case. This one is new to me.");
     }
 
-    // ---- Decide: Gemini first, rules as the safety net ----
+    // ---- Decide: AI first, rules as the safety net ----
     let action: Action = supported[0] ?? "none";
     let decidedBy = "rules";
     let narration = "";
-    if (GEMINI_KEY) {
-      await note("Asking Gemini for a diagnosis...");
+    if (OPENAI_KEY) {
+      await note(`Asking OpenAI (${MODEL}) for a diagnosis...`);
       try {
-        const g = await askGemini(snap, before.policy_drift,
+        const g = await askAI(snap, before.policy_drift,
           past.map((p) => ({ problem: p.problem, action: p.action, summary: p.summary, similarity: p.similarity })));
         const ok = g.action === "none" ? supported.length === 0 : supported.includes(g.action);
         if (ok) {
-          action = g.action; decidedBy = "gemini"; narration = g.narration;
-          await note(`Gemini: ${g.diagnosis}`, "say");
+          action = g.action; decidedBy = "ai"; narration = g.narration;
+          await note(`AI: ${g.diagnosis}`, "say");
           await note(`Evidence: ${g.evidence}`);
         } else {
-          await note(`Gemini suggested "${g.action}", but the vitals don't back it up. Safety check overrides it.`, "bad");
+          await note(`The AI suggested "${g.action}", but the vitals don't back it up. Safety check overrides it.`, "bad");
         }
       } catch (e) {
-        await note(`Gemini unavailable (${String(e).slice(0, 60)}). Backup rule-based doctor takes over.`, "bad");
+        await note(`AI unavailable (${String(e).slice(0, 60)}). Backup rule-based doctor takes over.`, "bad");
       }
     }
 

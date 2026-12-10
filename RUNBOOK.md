@@ -29,8 +29,8 @@
 1. Every 2 seconds the **database checks itself** (pg_cron runs `heartbeat()`).
 2. If it's sick, the **database calls the AI doctor** itself (pg_net). It reads the address and password from **Vault**.
 3. The doctor reads the health stats: query stats, locks, query plan, security rules.
-4. **Memory:** it turns the symptoms into an embedding (Gemini) and searches past incidents (**pgvector**). Example: "Seen this 2 times before, last fix took 4.1s."
-5. **Gemini picks ONE fix** from our short list. A safety check makes sure the choice matches the evidence. If Gemini is down or wrong, simple rules decide instead.
+4. **Memory:** it turns the symptoms into an embedding (OpenAI) and searches past incidents (**pgvector**). Example: "Seen this 2 times before, last fix took 4.1s."
+5. **The AI (OpenAI) picks ONE fix** from our short list. A safety check makes sure the choice matches the evidence. If OpenAI is down or wrong, simple rules decide instead.
 6. It applies the fix, then **proves it** with a real query plan, for example "Parallel Seq Scan 45 ms → Index Scan 0.2 ms".
 7. It **writes a report file to Storage**, and the dashboard saves a **chart picture** next to it.
 8. Every step streams live to the dashboard (**Realtime**). The dashboard also shows how many people are watching (**Presence**).
@@ -48,7 +48,7 @@
 | pgvector | Doctor's memory + "search past incidents" box |
 | Storage | Sticker images + attendee uploads (public bucket), incident reports + chart pictures (private bucket) |
 | Realtime | Live likes, sales ticker, new stickers, live chart, live notes, presence ("3 watching") |
-| Gemini | Diagnosis (structured JSON) + embeddings |
+| OpenAI | Diagnosis (structured JSON output) + embeddings (`text-embedding-3-small`, 768 dims) |
 
 Honest note: Supabase doesn't host web pages, so the dashboard goes on Netlify Drop (free, drag and drop).
 
@@ -58,7 +58,7 @@ Honest note: Supabase doesn't host web pages, so the dashboard goes on Netlify D
 
 | # | Thing | Where to get it | Where it goes |
 |---|---|---|---|
-| 1 | **Gemini API key** | aistudio.google.com/apikey → Create API key | Supabase → Edge Functions → Secrets → `GEMINI_API_KEY` |
+| 1 | **OpenAI API key** | platform.openai.com/api-keys → Create new secret key (account needs a little credit) | Supabase → Edge Functions → Secrets → `OPENAI_API_KEY`. Never paste it in chat or in the page. |
 | 2 | **CRON_SECRET** | You invent it: any long random text, e.g. `chaos-7f3k29xq-2026` | Edge Function secret `CRON_SECRET` **and** in `vault.sql` (same value) |
 | 3 | **Project URL** | Project Settings → API / Data API | In `vault.sql` and in the dashboard popup |
 | 4 | **anon / publishable key** | Project Settings → API keys | Dashboard popup only (safe in the browser) |
@@ -72,9 +72,9 @@ Honest note: Supabase doesn't host web pages, so the dashboard goes on Netlify D
 
 ## 3. Minute-by-minute build (about 25 minutes, then rehearse)
 
-**Min 0-4 · Project + Gemini key**
+**Min 0-4 · Project + OpenAI key**
 1. supabase.com → New project → wait till ready.
-2. Meanwhile: get the Gemini key (table above).
+2. Meanwhile: create the OpenAI key (table above).
 
 **Min 4-8 · Database**
 1. SQL Editor → New query → paste ALL of `supabase/setup.sql` → Run. Takes about 30-60 s. Last line shows `orders_created 1000000`.
@@ -84,7 +84,7 @@ Honest note: Supabase doesn't host web pages, so the dashboard goes on Netlify D
 1. Authentication → Sign In / Providers: Email ON, Confirm email OFF, Anonymous sign-ins ON. Save.
 
 **Min 10-15 · AI doctor**
-1. Edge Functions → Secrets → add `GEMINI_API_KEY` and `CRON_SECRET`.
+1. Edge Functions → Secrets → add `OPENAI_API_KEY` and `CRON_SECRET`.
 2. Edge Functions → Deploy a new function → Via Editor → name it exactly `doctor` → paste ALL of `supabase/functions/doctor/index.ts` → Deploy.
 3. Open the function's settings → **Verify JWT OFF** → Save.
 
@@ -117,8 +117,8 @@ Honest note: Supabase doesn't host web pages, so the dashboard goes on Netlify D
 | Goes red but only heals after ~15 s, note says "Backup trigger" | The database can't call the doctor. Check vault.sql values and that `CRON_SECRET` matches exactly. The page's backup trigger keeps the demo working anyway. |
 | "doctor 401" | Verify JWT is still ON, or you're signed out. |
 | "doctor 404" | Function isn't named exactly `doctor`. |
-| "Gemini unavailable" in notes | Demo still works (rules decide). Check `GEMINI_API_KEY`. If it says 404, add secret `GEMINI_MODEL` with a current model name. |
-| Memory never says "seen before" | Embeddings need Gemini. Check the key. Memory only uses healed incidents. |
+| "AI unavailable" in notes | Demo still works (rules decide). Check `OPENAI_API_KEY` and that the account has credit (429 = no credit / rate limit). To change model, add secret `OPENAI_MODEL` (default `gpt-5.4-mini`). |
+| Memory never says "seen before" | Embeddings need the OpenAI key. Check it. Memory only uses healed incidents. |
 | Sign up says "check your email" | Turn OFF Confirm email. |
 | Guest button errors | Turn ON anonymous sign-ins. |
 | "report" link says not ready | Storage bucket missing: re-run setup.sql. |
@@ -141,11 +141,11 @@ Logs: Edge Functions → doctor → Logs. Heartbeat calls: `select * from net._h
 >
 > The shop just broke. *(point at the left: slow / frozen / buyer data leaking)* Nobody told anyone. The database checks itself every two seconds with pg_cron, and it has already called the AI on its own through pg_net.
 >
-> It reads Postgres's own health stats, checks its memory with pgvector (it has seen this before), and Gemini picks one fix from a list we approved. It never writes its own SQL.
+> It reads Postgres's own health stats, checks its memory with pgvector (it has seen this before), and the AI picks one fix from a list we approved. It never writes its own SQL.
 >
 > Green. Sales are flowing again. And here's the proof: full table scan to index scan. The report is saved in Storage, and one click undoes the fix.
 >
-> Auth, Postgres, RLS, Storage, Edge Functions, cron, Vault, pgvector and Realtime, with Gemini as the brain. Your app shouldn't need a human at 3 AM."
+> Auth, Postgres, RLS, Storage, Edge Functions, cron, Vault, pgvector and Realtime, with OpenAI as the brain. Your app shouldn't need a human at 3 AM."
 
 **Likely judge questions:**
 - *Is it scripted?* No. The breaks are real SQL and the stats are live. Press it as many times as you like.
