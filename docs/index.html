@@ -207,7 +207,7 @@
   .p-chart canvas { height:200px; }
   .t-head, .hrow { display:grid; grid-template-columns:1fr; }
   .t-head { grid-template-columns:2fr 1fr .6fr; padding:10px 18px; font-family:var(--mono); font-size:10px; letter-spacing:1.5px; color:#6e7681; text-transform:uppercase; border-bottom:1px solid var(--line); }
-  .t-head span:last-child { text-align:right; }
+  .t-head { grid-template-columns:1fr !important; text-align:left; }
   #history { max-height:230px; overflow-y:auto; }
   .hrow { display:block; font-family:var(--mono); font-size:12.5px; color:#c9d1d9; padding:12px 18px; margin:0; border:none; border-bottom:1px solid var(--line); border-radius:0; background:transparent; }
   .hrow:hover { background:#11141a; }
@@ -229,6 +229,34 @@
   #tabs { display: none; }
   .s-brand .tag, .st .by, .stack, .overlay small { display: none; }   /* one simple grid, no sections */
   .s-top { padding-bottom: 14px; }
+
+  /* ================= SHOP DARK (matches dashboard) ================= */
+  #shop { background:#0b0d11 !important; color:#e6edf3; border-right:1px solid #1d2129; }
+  .s-top { background:rgba(11,13,17,.88) !important; border-bottom:1px solid #1d2129 !important; }
+  .s-brand h1 { color:#f0f6fc; }
+  .s-brand h1 span { background:var(--cyan); color:#031418; }
+  .s-brand .addBtn { background:var(--cyan) !important; color:#031418 !important; box-shadow:0 6px 22px rgba(63,208,232,.3) !important; }
+  #ticker { background:#0d0f13 !important; border:1px solid #1d2129; color:#9fe8f5; font-family:var(--mono); font-size:12px; }
+  #ticker.stopped { background:rgba(255,92,108,.15) !important; border-color:rgba(255,92,108,.6); color:var(--bad); }
+  .strip, .mine { background:#0d0f13 !important; border:1px solid #1d2129 !important; color:#e6edf3; box-shadow:none !important; }
+  .chip { background:rgba(61,220,132,.1); color:var(--ok); border:1px solid rgba(61,220,132,.3); font-family:var(--mono); }
+  .chip.slow { background:rgba(255,92,108,.12); color:var(--bad); border-color:rgba(255,92,108,.4); }
+  .chip.frozen { background:rgba(245,165,36,.12); color:var(--warn); border-color:rgba(245,165,36,.4); }
+  .st { background:#0d0f13 !important; border:1px solid #1d2129 !important; box-shadow:none !important; color:#e6edf3; }
+  .st:hover { border-color:rgba(63,208,232,.5) !important; box-shadow:0 10px 30px rgba(63,208,232,.12) !important; }
+  .st img { background:#14171d !important; }
+  .st .t { color:#f0f6fc; }
+  .st .price { font-family:var(--mono); color:var(--cyan) !important; }
+  .st .like { background:transparent !important; border:1px solid #2a2f38 !important; color:#ff8fb0; font-family:var(--mono); }
+  .st .buy { background:var(--cyan) !important; color:#031418 !important; border-radius:10px !important; }
+  .st .buy:hover:not(:disabled) { background:#6fe0f0 !important; }
+  .st .buy.sold { background:#2a2f38 !important; color:#8b949e !important; }
+  .st .swap { background:#14171d; border-color:#2a2f38; color:#c9d1d9; }
+  .frozenCover { background:rgba(8,9,12,.85) !important; color:var(--warn) !important; font-family:var(--mono); }
+  .leak { background:#0d0f13 !important; border:1px dashed #2a2f38 !important; color:#c9d1d9; }
+  .leak.bad { background:rgba(255,92,108,.08) !important; border:1px solid var(--bad) !important; color:#ffd0d5; }
+  .leak td { border-bottom:1px solid #2a1a1e; font-family:var(--mono); font-size:12px; }
+  body.sick #shop { box-shadow: inset 0 0 0 2px rgba(255,92,108,.35); }
 </style>
 </head>
 <body>
