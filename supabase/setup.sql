@@ -172,3 +172,76 @@ create policy "engineers upload charts" on storage.objects for insert to authent
 create policy "engineers update charts" on storage.objects for update to authenticated
   using (bucket_id = 'reports' and name like 'charts/%');
 
+-- =====================================================================
+-- 3) PROBE: measures health. The heartbeat calls it every 2 s.
+-- Runs the shop's most common query 3 times and times it.
+-- =====================================================================
+create or replace function probe() returns jsonb
+language plpgsql security definer set search_path = public set lock_timeout = '1000ms'
+as $$
+declare
+  t0 timestamptz; total numeric := 0; uid int; v numeric; ms numeric; st text := 'ok';
+  drift boolean;
+begin
+  begin
+    for i in 1..3 loop
+      uid := 1 + floor(random() * 20000)::int;
+      t0 := clock_timestamp();
+      select coalesce(sum(amount), 0) into v from orders where user_id = uid;
+      total := total + extract(epoch from clock_timestamp() - t0) * 1000;
+    end loop;
+    ms := round(total / 3, 2);
+    if ms > 15 then st := 'slow'; end if;
+  exception when lock_not_available then
+    ms := 1000; st := 'frozen';
+  end;
+
+  select exists (
+    (select policyname::text, cmd::text, qual::text from pg_policies
+       where schemaname = 'public' and tablename = 'customers'
+     except select * from policy_snapshot)
+    union all
+    (select * from policy_snapshot
+     except select policyname::text, cmd::text, qual::text from pg_policies
+       where schemaname = 'public' and tablename = 'customers')
+  ) into drift;
+
+  insert into health_metrics (avg_ms, status) values (ms, st);
+  delete from health_metrics where at < now() - interval '15 minutes';
+  return jsonb_build_object('avg_ms', ms, 'status', st, 'policy_drift', drift);
+end $$;
+
+-- =====================================================================
+-- 4) SABOTAGE (the judge presses this)
+-- =====================================================================
+create or replace function sabotage(kind text) returns text
+language plpgsql security definer set search_path = public set lock_timeout = '2000ms'
+as $$
+begin
+  if kind = 'index' then
+    drop index if exists orders_user_id_idx;
+    return 'Deleted the index on orders.user_id. Every order lookup now scans 1M rows.';
+  elsif kind = 'lock' then
+    insert into chaos_flags (name) values ('lock') on conflict (name) do update set on_at = now();
+    return 'A rogue job will lock the orders and stickers tables within 5 seconds.';
+  elsif kind = 'leak' then
+    drop policy if exists customers_owner_only on customers;
+    drop policy if exists debug_open on customers;
+    create policy debug_open on customers for select using (true);
+    return 'Replaced the privacy rule with USING (true). Anyone can read customer data.';
+  end if;
+  raise exception 'unknown sabotage: %', kind;
+end $$;
+
+-- The rogue job. pg_cron checks every 5 s; if the lock flag is on it
+-- grabs an exclusive lock on orders and holds it for 90 s.
+create or replace function chaos_lock_job() returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not exists (select 1 from chaos_flags where name = 'lock') then return; end if;
+  lock table orders, stickers in access exclusive mode;   -- the whole shop freezes
+  perform pg_sleep(90);
+end $$;
+select cron.schedule('chaos-lock-job', '5 seconds', 'select public.chaos_lock_job()');
+
