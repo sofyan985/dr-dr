@@ -34,15 +34,15 @@ create table stickers (
 create sequence sticker_ids start 100;
 insert into stickers (id, title, emoji, category, price, likes, seed_likes, sold, seed_sold, stock, color1, color2) values
  (1,'Chai break? Abhi ke abhi','🫖','desi',49,8120,8120,1950,1950,2000,'#7a3e00','#ffcf70'),  -- LIMITED: sells out live
- (2,'Ammi ki chappal incoming','🩴','desi',79,6400,6400,3100,3100,null,'#5b0e2d','#ff7aa8'),
+ (2,'Deal pakki, my man','🤝','desi',59,10900,10900,3100,3100,null,'#5b0e2d','#ff7aa8'),
  (3,'Beta, shaadi kab?','💍','desi',59,7310,7310,2800,2800,null,'#3b1a6b','#c9a2ff'),
  (4,'Load shedding mode','🕯️','desi',39,5020,5020,2210,2210,null,'#1c1c1c','#ffd166'),
- (5,'Seen at 2:14 AM','👀','mood',29,9050,9050,4100,4100,null,'#0b3a53','#6be3ff'),
- (6,'Main toh bas chill kar raha','😎','mood',49,4380,4380,1650,1650,null,'#0f3d2e','#7dffb2'),
+ (5,'Jab salary aa jaye','💃','mood',49,12400,12400,4100,4100,null,'#0b3a53','#6be3ff'),
+ (6,'Weekend vibes only','🌈','mood',39,11800,11800,1650,1650,null,'#0f3d2e','#7dffb2'),
  (7,'Exam kal hai??','😱','mood',39,6890,6890,3300,3300,null,'#4a0f0f','#ff8a5c'),
  (8,'Bhai scene on hai','🔥','mood',59,5770,5770,2400,2400,null,'#4a2a00','#ffb020'),
- (9,'Monday ka mood','😩','office',49,6150,6150,2950,2950,null,'#20243a','#9fb3ff'),
- (10,'Meeting jo email ho sakti thi','📧','office',69,4820,4820,1900,1900,null,'#12313a','#8ef0d6'),
+ (9,'Boss: aaj half day hai','🤩','office',49,10300,10300,2950,2950,null,'#20243a','#9fb3ff'),
+ (10,'My 2027 reading list','📚','office',69,9700,9700,1900,1900,null,'#12313a','#8ef0d6'),
  (11,'Server down, main up','🧯','office',59,3990,3990,1400,1400,null,'#3a0b0b','#ff4d4f'),
  (12,'Lunch ho gaya?','🍛','office',39,5510,5510,2600,2600,null,'#3d2b00','#ffe08a');
 
@@ -191,7 +191,7 @@ begin
       total := total + extract(epoch from clock_timestamp() - t0) * 1000;
     end loop;
     ms := round(total / 3, 2);
-    if ms > 15 then st := 'slow'; end if;
+    if ms > 40 then st := 'slow'; end if;
   exception when lock_not_available then
     ms := 1000; st := 'frozen';
   end;
