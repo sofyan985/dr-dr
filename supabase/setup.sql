@@ -245,3 +245,95 @@ begin
 end $$;
 select cron.schedule('chaos-lock-job', '5 seconds', 'select public.chaos_lock_job()');
 
+-- =====================================================================
+-- 5) SAFE FIX LIST: the ONLY fixes the AI is allowed to use.
+-- The AI never writes SQL. It can only pick one of these by name.
+-- =====================================================================
+create or replace function fix_create_index() returns text
+language plpgsql security definer set search_path = public set lock_timeout = '3000ms'
+as $$
+begin
+  create index if not exists orders_user_id_idx on orders (user_id);
+  return 'Rebuilt index orders_user_id_idx on orders(user_id).';
+end $$;
+
+create or replace function fix_kill_blocker() returns text
+language plpgsql security definer set search_path = public
+as $$
+declare n int := 0; r record;
+begin
+  delete from chaos_flags where name = 'lock';
+  for r in
+    select distinct l.pid from pg_locks l
+    where l.relation in ('public.orders'::regclass, 'public.stickers'::regclass)
+      and l.mode = 'AccessExclusiveLock' and l.granted and l.pid <> pg_backend_pid()
+  loop
+    if pg_terminate_backend(r.pid) then n := n + 1; end if;
+  end loop;
+  return 'Stopped ' || n || ' session(s) that were locking the shop tables.';
+end $$;
+
+create or replace function fix_restore_policy() returns text
+language plpgsql security definer set search_path = public
+as $$
+declare r record;
+begin
+  for r in select policyname from pg_policies where schemaname = 'public' and tablename = 'customers' loop
+    execute format('drop policy if exists %I on public.customers', r.policyname);
+  end loop;
+  create policy customers_owner_only on customers for select using (auth.uid() = owner_id);
+  return 'Removed the open rule and restored customers_owner_only.';
+end $$;
+
+-- =====================================================================
+-- 6) VITALS for the doctor: everything Gemini looks at
+-- =====================================================================
+create or replace function doctor_snapshot() returns jsonb
+language plpgsql security definer set search_path = public, extensions set lock_timeout = '500ms'
+as $$
+declare
+  res jsonb := '{}'; plan text := ''; r record; tq jsonb := '[]';
+begin
+  res := res || jsonb_build_object(
+    -- (read straight from the catalog: no table lock needed, works even when frozen)
+    'index_on_orders_user_id', exists (select 1 from pg_index i
+        join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+        where i.indrelid = 'public.orders'::regclass and a.attname = 'user_id'),
+    'orders_indexes', (select coalesce(jsonb_agg(c.relname || ' on (' || a.attname || ')'), '[]')
+        from pg_index i join pg_class c on c.oid = i.indexrelid
+        join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+        where i.indrelid = 'public.orders'::regclass),
+    'recent_health', (select coalesce(jsonb_agg(jsonb_build_object('avg_ms', avg_ms, 'status', status)), '[]')
+        from (select avg_ms, status from health_metrics order by id desc limit 5) h),
+    'lock_holders_on_orders', (select coalesce(jsonb_agg(jsonb_build_object(
+          'pid', a.pid, 'mode', l.mode, 'state', a.state,
+          'running_seconds', round(extract(epoch from now() - a.xact_start)),
+          'query', left(a.query, 120))), '[]')
+        from pg_locks l join pg_stat_activity a on a.pid = l.pid
+        where l.relation = 'public.orders'::regclass and l.mode = 'AccessExclusiveLock'
+          and l.granted and l.pid <> pg_backend_pid()),
+    'sessions_waiting_on_locks', (select count(*) from pg_stat_activity where wait_event_type = 'Lock'),
+    'customers_policies_now', (select coalesce(jsonb_agg(jsonb_build_object('name', policyname, 'cmd', cmd, 'using', qual)), '[]')
+        from pg_policies where schemaname = 'public' and tablename = 'customers'),
+    'customers_policies_expected', (select coalesce(jsonb_agg(jsonb_build_object('name', policyname, 'using', qual)), '[]')
+        from policy_snapshot)
+  );
+
+  begin
+    for r in execute 'explain select sum(amount) from orders where user_id = 4242' loop
+      plan := plan || r."QUERY PLAN" || E'\n';
+    end loop;
+  exception when lock_not_available then plan := 'EXPLAIN blocked: orders table is locked';
+  end;
+  res := res || jsonb_build_object('explain_top_query', plan);
+
+  begin
+    select coalesce(jsonb_agg(jsonb_build_object('query', left(query, 100), 'calls', calls,
+             'mean_ms', round(mean_exec_time::numeric, 2))), '[]') into tq
+    from (select query, calls, mean_exec_time from extensions.pg_stat_statements
+          where query ilike '%orders%' order by total_exec_time desc limit 5) s;
+  exception when others then tq := '[]';
+  end;
+  return res || jsonb_build_object('top_queries', tq);
+end $$;
+
