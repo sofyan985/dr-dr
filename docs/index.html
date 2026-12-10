@@ -174,6 +174,8 @@
   .overlay input { border-color: #dfe7e2; }
   .overlay .primary { border-radius: 12px; }
   .overlay .ghost { background: #eef3f0; border-radius: 12px; }
+  #tabs { display: none; }   /* one simple grid, no sections */
+  .s-top { padding-bottom: 14px; }
 </style>
 </head>
 <body>
@@ -448,7 +450,8 @@ async function leakCheck() {
 
 // Storage: placeholder images for stickers that have none, and image swaps
 // Real sticker pictures shipped next to this page (web/stickers/). First login copies them into Storage.
-const SEED_IMAGES = { 5: "salary-dance.png", 6: "weekend-vibes.png", 2: "my-man.png", 10: "reading-list.png", 9: "half-day.png" };
+const SEED_IMAGES = { 5: "salary-dance.png", 6: "weekend-vibes.png", 2: "my-man.png", 10: "reading-list.png", 9: "half-day.png",
+  1: "anime-chai.png", 3: "anime-shaadi.png", 4: "anime-loadshedding.png", 7: "anime-exam.png", 8: "anime-scene.png", 11: "anime-server.png", 12: "anime-lunch.png" };
 async function makePlaceholders() {
   for (const [id, file] of Object.entries(SEED_IMAGES)) {
     const s = stickers.get(Number(id)); const path = `seed/${file}`;
