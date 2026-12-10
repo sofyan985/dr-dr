@@ -102,3 +102,73 @@ create table policy_snapshot as
 select policyname::text, cmd::text, qual::text from pg_policies
 where schemaname = 'public' and tablename = 'customers';
 
+-- =====================================================================
+-- 2) MONITORING: health history, incidents, live notes
+-- =====================================================================
+create table chaos_flags (name text primary key, on_at timestamptz not null default now());
+create table health_metrics (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(), avg_ms numeric, status text
+);
+create table incidents (
+  id bigint generated always as identity primary key,
+  started_at timestamptz not null default now(), ended_at timestamptz,
+  status text not null default 'running',       -- running | healed | failed | nothing_wrong
+  problem text, action text, decided_by text,   -- decided_by: gemini | rules
+  before_ms numeric, after_ms numeric, summary text,
+  symptoms text,                                 -- plain-text vital signs (what got embedded)
+  embedding extensions.vector(768),              -- Gemini embedding: the doctor's memory
+  heal_seconds numeric,
+  report_path text,                              -- incident report file in Storage
+  plan_before text, plan_after text,             -- proof: query plan before/after the fix
+  undo_data jsonb, undone_at timestamptz          -- what we need to undo the fix
+);
+create table settings (id int primary key default 1 check (id = 1),
+  auto_heal boolean not null default true, last_doctor_call timestamptz);
+insert into settings default values;
+create table incident_log (
+  id bigint generated always as identity primary key,
+  incident_id bigint, at timestamptz not null default now(),
+  kind text not null default 'info',             -- info | say | ok | bad
+  message text not null
+);
+
+alter table chaos_flags enable row level security;
+alter table policy_snapshot enable row level security;
+alter table health_metrics enable row level security;
+alter table incidents enable row level security;
+alter table incident_log enable row level security;
+alter table settings enable row level security;
+-- Only signed-in engineers (Supabase Auth) can see the hospital
+create policy engineers_read on health_metrics for select to authenticated using (true);
+create policy engineers_read on incidents for select to authenticated using (true);
+create policy engineers_read on incident_log for select to authenticated using (true);
+create policy engineers_read on settings for select to authenticated using (true);
+grant select on health_metrics, incidents, incident_log, settings to authenticated;
+
+-- Realtime: health numbers, incidents and live notes are pushed to the dashboard
+alter publication supabase_realtime add table health_metrics, incidents, incident_log, settings, stickers, sales_feed;
+
+-- Storage: private bucket for incident reports + chart snapshots,
+-- public bucket for sticker images (the page makes placeholders on first login;
+-- swap in real images with the upload button)
+insert into storage.buckets (id, name, public) values ('reports', 'reports', false)
+on conflict (id) do nothing;
+insert into storage.buckets (id, name, public) values ('stickers', 'stickers', true)
+on conflict (id) do nothing;
+drop policy if exists "anyone reads stickers" on storage.objects;
+drop policy if exists "shoppers upload stickers" on storage.objects;
+drop policy if exists "shoppers update stickers" on storage.objects;
+create policy "anyone reads stickers" on storage.objects for select using (bucket_id = 'stickers');
+create policy "shoppers upload stickers" on storage.objects for insert to authenticated with check (bucket_id = 'stickers');
+create policy "shoppers update stickers" on storage.objects for update to authenticated using (bucket_id = 'stickers');
+drop policy if exists "engineers read reports" on storage.objects;
+drop policy if exists "engineers upload charts" on storage.objects;
+drop policy if exists "engineers update charts" on storage.objects;
+create policy "engineers read reports" on storage.objects for select to authenticated
+  using (bucket_id = 'reports');
+create policy "engineers upload charts" on storage.objects for insert to authenticated
+  with check (bucket_id = 'reports' and name like 'charts/%');
+create policy "engineers update charts" on storage.objects for update to authenticated
+  using (bucket_id = 'reports' and name like 'charts/%');
+
