@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>STICKR + Chaos Doctor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style>
   :root { --bg:#0b0f14; --card:#131a22; --line:#22303d; --txt:#e6edf3; --mut:#8b9bab;
           --ok:#2fd27a; --bad:#ff4d4f; --warn:#ffb020; --ai:#7aa2ff;
@@ -102,6 +103,77 @@
   .overlay .primary { background:var(--green); color:#fff; border:none; padding:10px; font-weight:800; }
   .overlay .ghost { background:#f3e6d4; border:none; padding:10px; font-weight:700; }
   @media (max-width:1000px){ body{grid-template-columns:1fr} #shop,#doc{height:auto} }
+
+  /* ================= POLISH (visual only) ================= */
+  body { font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing:antialiased; }
+  button { transition: transform .12s, box-shadow .2s, background .2s, opacity .2s; }
+  button:active:not(:disabled) { transform: scale(.97); }
+
+  /* --- shop --- */
+  :root { --shop:#f6f8f7; --green:#1fbf5c; --greenDk:#128c43; --ink:#14211a; }
+  #shop { background: radial-gradient(1200px 400px at 0 0, #e8f8ee 0, transparent 60%), var(--shop); }
+  .s-top { background: rgba(246,248,247,.86); backdrop-filter: blur(12px); border-bottom: 1px solid #e3ebe6; padding: 16px 24px 0; }
+  .s-brand h1 { font-size: 30px; letter-spacing: -1.5px; }
+  .s-brand h1 span { background: var(--green); color:#fff; padding: 0 7px; border-radius: 8px; margin-left: 2px; }
+  .s-brand .tag { color:#6b7a72; }
+  .s-brand .addBtn { background: var(--green); padding: 10px 16px; border-radius: 999px; box-shadow: 0 6px 18px rgba(31,191,92,.35); }
+  .s-brand .addBtn:hover { background: var(--greenDk); }
+  #ticker { background: #0f1a14; border-radius: 999px; padding: 6px 14px; height: 32px; font-weight: 500; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+  #ticker.stopped { background: var(--bad); animation: blink 1s infinite; }
+  .tabs { padding: 12px 0; gap: 8px; }
+  .tabs button { background: #fff; border: 1px solid #e1e9e4; border-radius: 999px; padding: 7px 14px; color:#33433a; }
+  .tabs button:hover { border-color: var(--green); }
+  .tabs button.on { background: var(--ink); border-color: var(--ink); color:#fff; }
+  .s-body { padding: 18px 24px 48px; }
+  .strip, .mine { border: 1px solid #e3ebe6; border-radius: 16px; box-shadow: 0 2px 10px rgba(20,33,26,.05); padding: 12px 16px; }
+  .chip { padding: 5px 11px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+  .st { border: 1px solid #e6ede9; border-radius: 20px; padding: 12px; gap: 8px; box-shadow: 0 2px 8px rgba(20,33,26,.05); transition: transform .18s, box-shadow .18s; }
+  .st:hover { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(20,33,26,.12); }
+  .st img { background: linear-gradient(135deg, #eefaf2, #f7f3ea); border-radius: 14px; }
+  .st .t { font-size: 15px; }
+  .st .like { border: 1px solid #f6cfdc; border-radius: 999px; background: #fff5f8; }
+  .st .price { font-size: 16px; color: var(--ink); }
+  .st .buy { background: var(--green); border-radius: 12px; padding: 9px; letter-spacing: .3px; }
+  .st .buy:hover:not(:disabled) { background: var(--greenDk); }
+  .st .badge { box-shadow: 0 4px 10px rgba(255,79,139,.4); }
+  .frozenCover { background: rgba(232,244,255,.86); color: #0b4a7a; border-radius: 20px; font-size: 22px; }
+  .leak { border-radius: 16px; background: #fff; border: 1px dashed #d3ddd7; }
+  .leak.bad { box-shadow: 0 0 0 4px rgba(255,77,79,.15); animation: shake .4s; }
+  @keyframes shake { 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
+  .toast { border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+
+  /* --- doctor --- */
+  :root { --bg:#0a0e13; --card:#11171e; --line:#1f2a35; }
+  #doc { background: radial-gradient(800px 300px at 100% 0, rgba(122,162,255,.10), transparent 60%), var(--bg); padding: 16px 20px; gap: 12px; border-left: 1px solid #1a232d; }
+  body.sick #doc { background: radial-gradient(900px 400px at 50% 0, rgba(255,77,79,.18), transparent 65%), var(--bg); }
+  .d-head h2 { font-size: 18px; letter-spacing: 3px; font-weight: 900; }
+  .d-head button { border-radius: 8px; }
+  #banner { font-size: 20px; letter-spacing: .5px; padding: 14px; border-radius: 14px; border: 1px solid rgba(47,210,122,.3); }
+  body.sick #banner { border-color: rgba(255,77,79,.5); animation: alarm 1s infinite; }
+  @keyframes alarm { 50% { box-shadow: 0 0 28px rgba(255,77,79,.45); } }
+  body.healed #banner { font-size: 24px; background: linear-gradient(90deg, #13c26b, #2fd27a); color: #04140b; border: none; box-shadow: 0 0 40px rgba(47,210,122,.55); animation: healed .6s ease-out; }
+  @keyframes healed { 0% { transform: scale(.9); } 60% { transform: scale(1.05); } 100% { transform: scale(1); } }
+  .tiles { gap: 10px; }
+  .tile { border-width: 1px; border-radius: 14px; padding: 12px 14px; }
+  .tile.bad { box-shadow: 0 0 22px rgba(255,77,79,.25); }
+  .tile .val { font-size: 26px; font-variant-numeric: tabular-nums; }
+  .card { border-radius: 14px; padding: 12px 14px; }
+  .controls { gap: 8px; }
+  .controls button { border-radius: 10px; }
+  .controls button:hover:not(:disabled) { border-color: #3a4b5c; background: #223040; }
+  #sabotage { border-radius: 14px !important; font-size: 20px !important; padding: 14px 26px !important; background: linear-gradient(180deg, #ff5a5c, #d9262a) !important; box-shadow: 0 8px 30px rgba(255,77,79,.5), inset 0 1px 0 rgba(255,255,255,.25); animation: ready 2.4s infinite; }
+  #sabotage:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(255,77,79,.7); }
+  @keyframes ready { 50% { box-shadow: 0 8px 40px rgba(255,77,79,.75), inset 0 1px 0 rgba(255,255,255,.25); } }
+  body.sick #sabotage { animation: none; opacity: .6; }
+  #doctorBtn { border-radius: 10px !important; padding: 9px 14px !important; }
+  .msg { border-radius: 10px; padding: 8px 11px; background: #0d1318; }
+  .stack { line-height: 1.6; opacity: .8; }
+  #doc ::-webkit-scrollbar, #shop ::-webkit-scrollbar { width: 8px; }
+  .overlay .box { border-radius: 22px; padding: 26px; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+  .overlay input { border-color: #dfe7e2; }
+  .overlay .primary { border-radius: 12px; }
+  .overlay .ghost { background: #eef3f0; border-radius: 12px; }
 </style>
 </head>
 <body>
@@ -490,6 +562,7 @@ function render() {
     $("banner").textContent = `✅ HEALED in ${((Date.now() - sickSince) / 1000).toFixed(1)}s · no human touched it`;
     sickSince = null; setTimeout(() => { if (!sickSince) $("banner").textContent = "SHOP HEALTHY"; }, 8000);
   } else if (!$("banner").textContent.startsWith("✅")) $("banner").textContent = "SHOP HEALTHY";
+  document.body.classList.toggle("healed", $("banner").textContent.startsWith("✅"));
   drawChart();
 }
 function drawChart() {
