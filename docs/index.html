@@ -451,8 +451,7 @@ async function leakCheck() {
 
 // Storage: placeholder images for stickers that have none, and image swaps
 // Real sticker pictures shipped next to this page (web/stickers/). First login copies them into Storage.
-const SEED_IMAGES = { 5: "salary-dance.png", 6: "weekend-vibes.png", 2: "my-man.png", 10: "reading-list.png", 9: "half-day.png",
-  1: "anime-chai.png", 3: "anime-shaadi.png", 4: "anime-loadshedding.png", 7: "anime-exam.png", 8: "anime-scene.png", 11: "anime-server.png", 12: "anime-lunch.png" };
+const SEED_IMAGES = { 5: "salary-dance.png", 6: "weekend-vibes.png", 2: "my-man.png", 10: "reading-list.png", 9: "half-day.png" };
 async function makePlaceholders() {
   for (const [id, file] of Object.entries(SEED_IMAGES)) {
     const s = stickers.get(Number(id)); const path = `seed/${file}`;
@@ -463,6 +462,7 @@ async function makePlaceholders() {
       if (!error) { await sb.rpc("set_sticker_image", { p_sticker: s.id, p_image: path }); s.image_path = path; }
     } catch (_) { /* page opened as a local file: keep the placeholder */ }
   }
+  for (const s of stickers.values()) if (s.image_path && s.image_path.startsWith("seed/anime-")) s.image_path = null; // drop the drawn anime test images
   for (const s of stickers.values()) {
     if (s.image_path) continue;
     const path = `placeholder/${s.id}.svg`;
