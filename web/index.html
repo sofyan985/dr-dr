@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>STICKR + Chaos Doctor</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root { --bg:#0b0f14; --card:#131a22; --line:#22303d; --txt:#e6edf3; --mut:#8b9bab;
           --ok:#2fd27a; --bad:#ff4d4f; --warn:#ffb020; --ai:#7aa2ff;
@@ -174,6 +174,58 @@
   .overlay input { border-color: #dfe7e2; }
   .overlay .primary { border-radius: 12px; }
   .overlay .ghost { background: #eef3f0; border-radius: 12px; }
+
+  /* ================= DASHBOARD (APM style) ================= */
+  :root { --bg:#08090c; --card:#0d0f13; --line:#1d2129; --ok:#3ddc84; --bad:#ff5c6c; --warn:#f5a524; --cyan:#3fd0e8; --mono:"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  #doc { background:var(--bg) !important; font-family:"Inter",system-ui,sans-serif; gap:14px; padding:18px 22px 30px; }
+  body.sick #doc { background: radial-gradient(900px 300px at 50% 0, rgba(255,92,108,.12), transparent 70%), var(--bg) !important; }
+  .d-head h2 { font-size:18px; letter-spacing:-.3px; font-weight:800; }
+  .d-head .r { gap:8px; }
+  .d-head button, .tog { background:transparent; border:1px solid var(--line); padding:6px 10px; border-radius:8px; color:#c9d1d9; font-size:12px; }
+  .pulse { background:var(--cyan); box-shadow:0 0 12px var(--cyan); }
+  #banner { font-family:var(--mono); font-size:17px; padding:12px; border-radius:12px; background:rgba(63,208,232,.06); color:var(--cyan); border:1px solid rgba(63,208,232,.25); }
+  body.sick #banner { background:rgba(255,92,108,.10); color:var(--bad); border-color:rgba(255,92,108,.45); }
+  body.healed #banner { background:var(--ok); color:#03140a; font-size:20px; }
+  #doc > * { flex-shrink:0; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; }
+  .p-head { display:flex; align-items:center; padding:14px 18px; border-bottom:1px solid var(--line); }
+  .svc { display:flex; gap:12px; align-items:center; }
+  .svcIcon { width:32px; height:32px; display:grid; place-items:center; border:1px solid var(--line); border-radius:8px; color:#c9d1d9; }
+  .svc b { display:block; font-size:15px; } .svc small { font-family:var(--mono); font-size:10px; letter-spacing:1.5px; color:#6e7681; }
+  .p-r { margin-left:auto; display:flex; gap:12px; align-items:center; font-family:var(--mono); font-size:12px; color:#8b949e; }
+  .live { color:var(--ok); background:rgba(61,220,132,.08); border:1px solid rgba(61,220,132,.3); padding:3px 8px; border-radius:6px; font-size:11px; }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); border-bottom:1px solid var(--line); }
+  .kpis .tile { border:none; border-right:1px solid var(--line); border-radius:0; background:transparent; padding:16px 18px; animation:none; box-shadow:none; }
+  .kpis .tile:last-child { border-right:none; }
+  .kpis .tile::after { display:none; }
+  .kpis .lbl { font-family:var(--mono); font-size:10px; letter-spacing:1.5px; color:#6e7681; text-transform:uppercase; font-weight:500; }
+  .kpis .val { font-family:var(--mono); font-size:26px; font-weight:600; color:#f0f6fc; margin-top:8px; }
+  #tSpeed .val { color:var(--warn); }
+  .kpis .tile.bad { background:rgba(255,92,108,.08); } .kpis .tile.bad .val { color:var(--bad); }
+  .p-chart { padding:16px 18px 8px; border-bottom:1px solid var(--line); }
+  .c-head { display:flex; justify-content:space-between; margin-bottom:10px; } .c-head b { font-size:14px; } .c-head span { font-size:12px; color:#8b949e; }
+  .p-chart canvas { height:200px; }
+  .t-head, .hrow { display:grid; grid-template-columns:1fr; }
+  .t-head { grid-template-columns:2fr 1fr .6fr; padding:10px 18px; font-family:var(--mono); font-size:10px; letter-spacing:1.5px; color:#6e7681; text-transform:uppercase; border-bottom:1px solid var(--line); }
+  .t-head span:last-child { text-align:right; }
+  #history { max-height:230px; overflow-y:auto; }
+  .hrow { display:block; font-family:var(--mono); font-size:12.5px; color:#c9d1d9; padding:12px 18px; margin:0; border:none; border-bottom:1px solid var(--line); border-radius:0; background:transparent; }
+  .hrow:hover { background:#11141a; }
+  .hrow b { color:var(--ok); font-weight:600; }
+  .hrow a { margin:0 0 0 8px; padding:2px 8px; border-radius:6px; background:transparent; border:1px solid var(--line); color:var(--cyan); font-size:11px; }
+  .ctrlCard { display:grid; grid-template-columns:1.1fr 2fr .9fr; gap:10px; }
+  .ctrlCard .controls { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .ctrlCard .controls button { background:#0d0f13; border:1px solid var(--line); color:#c9d1d9; font-size:13px; padding:10px 6px; border-radius:10px; }
+  .ctrlCard .controls button:hover { border-color:var(--bad); color:#fff; }
+  #sabotage { border-radius:10px !important; font-size:16px !important; padding:12px !important; letter-spacing:1.5px; }
+  #doctorBtn { background:var(--cyan) !important; color:#031418 !important; border-radius:10px !important; font-weight:800; box-shadow:0 6px 22px rgba(63,208,232,.3); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+  h3 { font-family:var(--mono); font-size:10px; letter-spacing:1.5px; color:#6e7681; font-weight:500; }
+  #feed { height:200px; }
+  .msg { font-family:var(--mono); font-size:12px; background:transparent; border:none; border-left:2px solid var(--line); border-radius:0; padding:5px 10px; }
+  .msg.say { border-color:var(--cyan); } .msg.ok { border-color:var(--ok); } .msg.bad { border-color:var(--bad); } .msg.sab { border-color:var(--warn); }
+  .search input { background:#08090c; border-color:var(--line); border-radius:10px; padding:10px; font-family:var(--mono); }
+  @media (max-width:1300px){ .ctrlCard{grid-template-columns:1fr} .kpis{grid-template-columns:repeat(2,1fr)} }
   #tabs { display: none; }
   .s-brand .tag, .st .by, .stack, .overlay small { display: none; }   /* one simple grid, no sections */
   .s-top { padding-bottom: 14px; }
@@ -206,30 +258,39 @@
 <!-- ======================= RIGHT: CHAOS DOCTOR ======================= -->
 <section id="doc">
   <div class="d-head">
-    <div class="pulse"></div><h2>CHAOS DOCTOR</h2>
+    <div class="pulse"></div><h2>Chaos Doctor</h2>
     <div class="r">
-      <span id="watching">👀 1</span>
       <label class="tog"><input type="checkbox" id="auto" checked />Auto-heal</label>
       <label class="tog"><input type="checkbox" id="voice" />Voice</label>
       <button id="resetBtn">Reset</button><button id="outBtn">Sign out</button>
     </div>
   </div>
   <div id="banner">SHOP HEALTHY</div>
-  <div class="tiles">
-    <div class="tile" id="tSpeed"><div class="lbl">Speed</div><div class="val" id="vSpeed">–</div></div>
-    <div class="tile" id="tAvail"><div class="lbl">Availability</div><div class="val" id="vAvail">–</div></div>
-    <div class="tile" id="tSec"><div class="lbl">Privacy</div><div class="val" id="vSec">–</div></div>
-  </div>
-  <div class="card"><h3>Latency</h3><canvas id="chart" width="600" height="150"></canvas></div>
-  <div class="controls">
+  <div class="ctrlCard">
     <button id="sabotage">💥 SABOTAGE</button>
-    <button data-s="index">Delete index</button><button data-s="lock">Freeze shop</button><button data-s="leak">Open privacy hole</button>
+    <div class="controls">
+      <button data-s="index">Delete index</button><button data-s="lock">Freeze shop</button><button data-s="leak">Privacy hole</button>
+    </div>
     <button id="doctorBtn">Call doctor</button>
   </div>
-  <div class="card"><h3>Live</h3><div id="feed"></div></div>
-  <div class="card"><h3>Incidents</h3><div id="history"></div></div>
+  <div class="panel">
+    <div class="p-head">
+      <div class="svc"><span class="svcIcon">▤</span><div><b>stickr-db</b><small>POSTGRES · SUPABASE</small></div></div>
+      <div class="p-r"><span class="win">◷ Last 60 beats</span><span class="live">● LIVE</span></div>
+    </div>
+    <div class="kpis">
+      <div class="tile" id="tSpeed"><div class="lbl">P95 Latency</div><div class="val" id="vSpeed">–</div></div>
+      <div class="tile" id="tAvail"><div class="lbl">Uptime</div><div class="val" id="vAvail">–</div></div>
+      <div class="tile" id="tSec"><div class="lbl">Privacy</div><div class="val" id="vSec">–</div></div>
+      <div class="tile"><div class="lbl">Viewers</div><div class="val" id="watching">1</div></div>
+    </div>
+    <div class="p-chart"><div class="c-head"><b>Query latency</b><span>∿ log scale · ms</span></div><canvas id="chart" width="600" height="200"></canvas></div>
+    <div class="t-head"><span>Recent incidents</span></div>
+    <div id="history"></div>
+  </div>
+  <div class="card"><h3>Live feed</h3><div id="feed"></div></div>
   <div class="card"><h3>Search incidents</h3>
-    <div class="search"><input id="q" placeholder="e.g. why were stickers slow?" /><button id="qBtn">Search</button></div>
+    <div class="search"><input id="q" placeholder="why were stickers slow?" /><button id="qBtn">Search</button></div>
     <div id="results"></div></div>
   <div class="stack">Auth · Postgres + RLS · pg_stat_statements · pg_locks · pg_cron · pg_net · Vault · pgvector · Storage · Realtime · Edge Functions · OpenAI</div>
 </section>
@@ -571,15 +632,21 @@ function render() {
 }
 function drawChart() {
   const c = $("chart"), g = c.getContext("2d"), r = devicePixelRatio;
-  const W = c.width = c.clientWidth * r, H = c.height = 150 * r;
-  g.fillStyle = "#131a22"; g.fillRect(0, 0, W, H);
-  const y = (ms) => H - 14 * r - (Math.log10(Math.max(ms, 0.1)) + 1) / 4.1 * (H - 22 * r);
-  g.font = `${10 * r}px system-ui`; g.fillStyle = "#8b9bab"; g.strokeStyle = "#22303d"; g.lineWidth = 1;
-  for (const v of [0.1, 1, 10, 100, 1000]) { g.beginPath(); g.moveTo(34 * r, y(v)); g.lineTo(W, y(v)); g.stroke(); g.fillText(v + "", 2, y(v) + 4); }
-  const step = (W - 34 * r) / 59;
-  points.forEach((p, i) => { if (!i) return; const x = 34 * r + i * step, q = points[i - 1];
-    g.strokeStyle = p.status === "ok" ? "#2fd27a" : "#ff4d4f"; g.lineWidth = 3 * r;
-    g.beginPath(); g.moveTo(x - step, y(q.ms)); g.lineTo(x, y(p.ms)); g.stroke(); });
+  const W = c.width = c.clientWidth * r, H = c.height = 200 * r, L = 36 * r;
+  g.clearRect(0, 0, W, H);
+  const y = (ms) => H - 14 * r - (Math.log10(Math.max(ms, 0.1)) + 1) / 4.1 * (H - 26 * r);
+  g.font = `${10 * r}px ui-monospace, Menlo, monospace`; g.fillStyle = "#4d5560"; g.strokeStyle = "#171b22"; g.lineWidth = 1 * r;
+  for (const v of [0.1, 1, 10, 100, 1000]) { g.beginPath(); g.moveTo(L, y(v)); g.lineTo(W, y(v)); g.stroke(); g.fillText(v + "", 2 * r, y(v) + 4 * r); }
+  if (points.length < 2) return;
+  const step = (W - L - 8 * r) / 59, X = (i) => L + i * step;
+  const path = (from, to) => { g.moveTo(X(from), y(points[from].ms)); for (let i = from + 1; i <= to; i++) { const mx = (X(i - 1) + X(i)) / 2; g.bezierCurveTo(mx, y(points[i - 1].ms), mx, y(points[i].ms), X(i), y(points[i].ms)); } };
+  const n = points.length - 1, sick = points[n].status !== "ok", col = sick ? "255,92,108" : "63,208,232";
+  const grad = g.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, `rgba(${col},.22)`); grad.addColorStop(1, `rgba(${col},0)`);
+  g.beginPath(); path(0, n); g.lineTo(X(n), H); g.lineTo(X(0), H); g.closePath(); g.fillStyle = grad; g.fill();
+  g.lineWidth = 2.5 * r; g.lineCap = "round"; g.lineJoin = "round";
+  g.beginPath(); path(0, n); g.strokeStyle = "#3fd0e8"; g.stroke();
+  points.forEach((p, i) => { if (!i || (p.status === "ok" && points[i - 1].status === "ok")) return; g.beginPath(); path(i - 1, i); g.strokeStyle = "#ff5c6c"; g.stroke(); });
+  g.fillStyle = sick ? "#ff5c6c" : "#3fd0e8"; g.beginPath(); g.arc(X(n), y(points[n].ms), 4 * r, 0, 7); g.fill();
 }
 async function doctor(body = {}) {
   const { data: { session } } = await sb.auth.getSession();
