@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>STICKR + Chaos Doctor</title>
+<style>
+  :root { --bg:#0b0f14; --card:#131a22; --line:#22303d; --txt:#e6edf3; --mut:#8b9bab;
+          --ok:#2fd27a; --bad:#ff4d4f; --warn:#ffb020; --ai:#7aa2ff;
+          --shop:#fff8ef; --ink:#1d1a16; --pink:#ff4f8b; --green:#25d366; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { font:15px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; display:grid; grid-template-columns: 1.15fr .85fr; }
+  button { font:inherit; cursor:pointer; border-radius:10px; }
+  button:disabled { opacity:.5; cursor:wait; }
+
+  /* ================= LEFT: STICKR SHOP ================= */
+  #shop { background:var(--shop); color:var(--ink); height:100vh; overflow-y:auto; position:relative; }
+  .s-top { position:sticky; top:0; z-index:3; background:var(--shop); border-bottom:2px solid #f0e2cf; padding:12px 18px 0; }
+  .s-brand { display:flex; align-items:center; gap:10px; }
+  .s-brand h1 { margin:0; font-size:26px; font-weight:900; letter-spacing:-1px; }
+  .s-brand h1 span { color:var(--green); }
+  .s-brand .tag { color:#8a7a66; font-size:13px; }
+  .s-brand .addBtn { margin-left:auto; background:var(--ink); color:#fff; border:none; padding:8px 14px; font-weight:700; }
+  #ticker { margin:10px 0 0; height:30px; overflow:hidden; font-size:13px; background:#1d1a16; color:#fff; border-radius:8px; padding:6px 10px; white-space:nowrap; }
+  #ticker.stopped { background:var(--bad); }
+  .tabs { display:flex; gap:6px; padding:10px 0; overflow-x:auto; }
+  .tabs button { background:#f3e6d4; border:none; padding:7px 13px; font-weight:600; white-space:nowrap; }
+  .tabs button.on { background:var(--ink); color:#fff; }
+  .s-body { padding:14px 18px 40px; }
+  .strip { display:flex; align-items:center; gap:10px; background:#fff; border:2px solid #f0e2cf; border-radius:14px; padding:10px 12px; margin-bottom:14px; font-size:14px; }
+  .chip { margin-left:auto; font-size:12px; font-weight:700; padding:4px 9px; border-radius:20px; background:#e3f9ea; color:#127a3b; white-space:nowrap; }
+  .chip.slow { background:#ffe1e1; color:#b3171a; } .chip.frozen { background:#fff0c2; color:#8a5a00; }
+  .picks { display:flex; gap:6px; }
+  .picks span { font-size:24px; }
+  .spin { width:16px; height:16px; border:3px solid #eee; border-top-color:var(--pink); border-radius:50%; animation:sp .7s linear infinite; display:inline-block; vertical-align:middle; }
+  @keyframes sp { to { transform:rotate(360deg) } }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(165px, 1fr)); gap:12px; position:relative; }
+  .st { background:#fff; border:2px solid #f0e2cf; border-radius:16px; padding:10px; display:flex; flex-direction:column; gap:6px; transition:transform .15s; position:relative; }
+  .st:hover { transform:translateY(-2px); }
+  .st img { width:100%; aspect-ratio:1; object-fit:contain; border-radius:12px; background:#fdf3e6; }
+  .st .t { font-weight:700; font-size:14px; line-height:1.2; min-height:34px; }
+  .st .by { font-size:11px; color:#8a7a66; }
+  .st .row { display:flex; align-items:center; gap:6px; }
+  .st .like { background:none; border:1.5px solid #f0d0dc; color:var(--pink); padding:4px 8px; font-weight:700; font-size:13px; }
+  .st .like.pop { animation:pop .35s; } @keyframes pop { 50% { transform:scale(1.25) } }
+  .st .price { margin-left:auto; font-weight:800; }
+  .st .buy { background:var(--green); color:#fff; border:none; padding:7px; font-weight:800; }
+  .st .buy.sold { background:#999; }
+  .st .badge { position:absolute; top:8px; left:8px; background:var(--pink); color:#fff; font-size:11px; font-weight:800; padding:3px 8px; border-radius:20px; z-index:1; }
+  .st .swap { position:absolute; top:8px; right:8px; background:#fff; border:1px solid #eee; font-size:12px; padding:2px 6px; opacity:.6; z-index:1; }
+  .st .swap:hover { opacity:1; }
+  .frozenCover { position:absolute; inset:-6px; background:rgba(255,248,239,.85); backdrop-filter:blur(2px); display:none; align-items:center; justify-content:center; flex-direction:column; font-weight:800; font-size:20px; color:#8a5a00; border-radius:16px; z-index:2; text-align:center; }
+  #shop.frozen .frozenCover { display:flex; }
+  .leak { margin-top:18px; border:2px dashed #e0cfb8; border-radius:14px; padding:12px; font-size:13px; }
+  .leak.bad { border:2px solid var(--bad); background:#fff0f0; }
+  .leak table { width:100%; border-collapse:collapse; margin-top:8px; }
+  .leak td { padding:3px 4px; border-bottom:1px solid #f3d6d6; }
+  .toast { position:fixed; left:20px; bottom:20px; background:var(--ink); color:#fff; padding:10px 14px; border-radius:10px; z-index:20; display:none; }
+  .mine { background:#fff; border:2px solid #f0e2cf; border-radius:14px; padding:12px; }
+
+  /* ================= RIGHT: CHAOS DOCTOR ================= */
+  #doc { background:var(--bg); color:var(--txt); height:100vh; overflow-y:auto; padding:12px 16px; display:flex; flex-direction:column; gap:10px; }
+  .d-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .d-head h2 { margin:0; font-size:17px; letter-spacing:.5px; }
+  .d-head .r { margin-left:auto; display:flex; gap:8px; align-items:center; font-size:12px; color:var(--mut); flex-wrap:wrap; }
+  .d-head button { background:#1b2530; color:var(--txt); border:1px solid var(--line); padding:5px 9px; font-size:12px; }
+  .pulse { width:11px; height:11px; border-radius:50%; background:var(--ok); box-shadow:0 0 12px var(--ok); }
+  body.sick .pulse { background:var(--bad); box-shadow:0 0 14px var(--bad); animation:blink .6s infinite; }
+  @keyframes blink { 50% { opacity:.25 } }
+  label.tog { display:flex; gap:4px; align-items:center; cursor:pointer; }
+  #banner { text-align:center; font-size:17px; font-weight:800; padding:9px; border-radius:10px; background:rgba(47,210,122,.12); color:var(--ok); }
+  body.sick #banner { background:rgba(255,77,79,.15); color:var(--bad); }
+  .tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .tile { border-radius:12px; padding:9px 11px; border:2px solid var(--ok); background:rgba(47,210,122,.07); transition:all .3s; }
+  .tile.bad { border-color:var(--bad); background:rgba(255,77,79,.12); }
+  .tile .lbl { font-size:11px; color:var(--mut); text-transform:uppercase; letter-spacing:1px; }
+  .tile .val { font-size:22px; font-weight:800; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  canvas { width:100%; height:150px; display:block; }
+  .controls { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
+  .controls button { border:1px solid var(--line); background:#1b2530; color:var(--txt); padding:7px 10px; font-size:13px; }
+  #sabotage { background:var(--bad) !important; border:none !important; font-size:18px !important; font-weight:900; padding:12px 22px !important; box-shadow:0 0 24px rgba(255,77,79,.45); letter-spacing:2px; }
+  #doctorBtn { background:var(--ai) !important; color:#08111f !important; border:none !important; font-weight:800; }
+  h3 { font-size:11px; margin:0 0 6px; color:var(--mut); text-transform:uppercase; letter-spacing:1px; }
+  #feed { height:200px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; }
+  .msg { padding:6px 9px; border-radius:8px; background:#0f151c; border-left:3px solid var(--line); font-size:13px; }
+  .msg.say { border-color:var(--ai); } .msg.ok { border-color:var(--ok); color:#bff5d6; } .msg.bad { border-color:var(--bad); }
+  .msg.sab { border-color:var(--warn); color:#ffd98a; }
+  .msg time { color:var(--mut); font-size:10px; margin-right:6px; }
+  .hrow { font-size:12px; color:var(--mut); padding:5px 0; border-bottom:1px dashed var(--line); }
+  .hrow a { color:var(--ai); margin-right:8px; cursor:pointer; }
+  .search { display:flex; gap:6px; }
+  .search input { flex:1; padding:7px; background:#0f151c; color:var(--txt); border:1px solid var(--line); border-radius:8px; font:inherit; font-size:13px; }
+  .search button { background:#1b2530; color:var(--txt); border:1px solid var(--line); padding:6px 10px; }
+  .stack { font-size:11px; color:var(--mut); }
+
+  /* ================= overlays ================= */
+  .overlay { position:fixed; inset:0; background:rgba(5,8,12,.92); display:none; align-items:center; justify-content:center; z-index:30; }
+  .overlay .box { width:min(420px,92vw); background:#fff; color:var(--ink); border-radius:18px; padding:20px; display:flex; flex-direction:column; gap:10px; }
+  .overlay input { width:100%; padding:10px; border:1.5px solid #e6d8c4; border-radius:10px; font:inherit; }
+  .overlay .primary { background:var(--green); color:#fff; border:none; padding:10px; font-weight:800; }
+  .overlay .ghost { background:#f3e6d4; border:none; padding:10px; font-weight:700; }
+  @media (max-width:1000px){ body{grid-template-columns:1fr} #shop,#doc{height:auto} }
+</style>
+</head>
+<body>
+
+<!-- ======================= LEFT: THE SHOP (the patient) ======================= -->
+<section id="shop">
+  <div class="s-top">
+    <div class="s-brand">
+      <h1>STICK<span>R</span></h1><div class="tag">funny WhatsApp stickers · like them, buy them</div>
+      <button class="addBtn" id="addBtn">+ Add your sticker</button>
+    </div>
+    <div id="ticker">Loading live sales...</div>
+    <div class="tabs" id="tabs">
+      <button data-tab="all" class="on">🔥 All</button><button data-tab="desi">🇵🇰 Desi</button>
+      <button data-tab="office">💼 Office</button><button data-tab="mood">😵 Mood</button>
+      <button data-tab="community">✨ From the hackathon</button><button data-tab="mine">🛍️ My stickers</button>
+    </div>
+  </div>
+  <div class="s-body">
+    <div class="strip"><b>Friends' picks</b><span class="picks" id="picks"></span><span class="chip" id="picksChip">…</span></div>
+    <div id="mineBox" class="mine" style="display:none"></div>
+    <div class="grid" id="grid"><div class="frozenCover">🧊 The shop is not responding<br><small>Checkout and likes are stuck</small></div></div>
+    <div class="leak" id="leak">🔒 <b>Buyer list is private.</b> A logged-out visitor sees nothing here.</div>
+  </div>
+</section>
+
+<!-- ======================= RIGHT: CHAOS DOCTOR ======================= -->
+<section id="doc">
+  <div class="d-head">
+    <div class="pulse"></div><h2>CHAOS DOCTOR</h2>
+    <div class="r">
+      <span id="watching">👀 1</span>
+      <label class="tog"><input type="checkbox" id="auto" checked />Auto-heal</label>
+      <label class="tog"><input type="checkbox" id="voice" />Voice</label>
+      <button id="resetBtn">Reset</button><button id="outBtn">Sign out</button>
+    </div>
+  </div>
+  <div id="banner">SHOP HEALTHY</div>
+  <div class="tiles">
+    <div class="tile" id="tSpeed"><div class="lbl">Speed</div><div class="val" id="vSpeed">–</div></div>
+    <div class="tile" id="tAvail"><div class="lbl">Availability</div><div class="val" id="vAvail">–</div></div>
+    <div class="tile" id="tSec"><div class="lbl">Privacy</div><div class="val" id="vSec">–</div></div>
+  </div>
+  <div class="card"><h3>Top query latency (ms, log) · live from the database</h3><canvas id="chart" width="600" height="150"></canvas></div>
+  <div class="controls">
+    <button id="sabotage">💥 SABOTAGE</button>
+    <button data-s="index">Delete index</button><button data-s="lock">Freeze shop</button><button data-s="leak">Open privacy hole</button>
+    <button id="doctorBtn">Call doctor</button>
+  </div>
+  <div class="card"><h3>Live notes</h3><div id="feed"></div></div>
+  <div class="card"><h3>Incidents · proof · reports · undo</h3><div id="history"></div></div>
+  <div class="card"><h3>Search past incidents (vector memory)</h3>
+    <div class="search"><input id="q" placeholder="e.g. why were stickers slow?" /><button id="qBtn">Search</button></div>
+    <div id="results"></div></div>
+  <div class="stack">Auth · Postgres + RLS · pg_stat_statements · pg_locks · pg_cron · pg_net · Vault · pgvector · Storage · Realtime · Edge Functions · Gemini</div>
+</section>
+
+<!-- ======================= overlays ======================= -->
+<div class="overlay" id="setup"><div class="box">
+  <h2 style="margin:0">Connect Supabase</h2>
+  <small>Project Settings → API. Saved in this browser only.</small>
+  <input id="sUrl" placeholder="https://xxxx.supabase.co" /><input id="sKey" placeholder="anon / publishable key" />
+  <button class="primary" id="sSave">Save</button>
+</div></div>
+
+<div class="overlay" id="login"><div class="box">
+  <h1 style="margin:0">STICK<span style="color:var(--green)">R</span></h1>
+  <div style="color:#8a7a66">Sign in to like, buy and add stickers.</div>
+  <input type="email" id="email" placeholder="email" /><input type="password" id="pass" placeholder="password (6+ characters)" />
+  <div style="display:flex;gap:8px"><button class="primary" id="inBtn" style="flex:1">Sign in</button><button class="ghost" id="upBtn" style="flex:1">Create account</button></div>
+  <button class="ghost" id="guestBtn">Continue as guest</button>
+  <div id="loginMsg" style="color:var(--bad);font-size:13px"></div>
+</div></div>
+
+<div class="overlay" id="addBox"><div class="box">
+  <h2 style="margin:0">Add your sticker</h2>
+  <small>PNG, JPG, GIF or WebP. It goes live for everyone instantly.</small>
+  <input type="file" id="aFile" accept="image/*" />
+  <input id="aTitle" placeholder="Sticker name, e.g. 'Bhai ne bola tha'" maxlength="60" />
+  <input id="aPrice" type="number" placeholder="Price in Rs (9-999)" value="49" />
+  <div style="display:flex;gap:8px"><button class="primary" id="aSave" style="flex:1">Upload</button><button class="ghost" id="aCancel" style="flex:1">Cancel</button></div>
+</div></div>
+<input type="file" id="swapFile" accept="image/*" style="display:none" />
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+// ======= PASTE YOUR PROJECT DETAILS HERE (or leave empty and use the popup) =======
+const SUPABASE_URL = "";
+const SUPABASE_KEY = "";   // anon / publishable key (safe in the browser)
+// ==================================================================================
+
+const $ = (id) => document.getElementById(id);
+const url = SUPABASE_URL || localStorage.cd_url;
+const key = SUPABASE_KEY || localStorage.cd_key;
+if (!url || !key) {
+  $("setup").style.display = "flex";
+  $("sSave").onclick = () => { localStorage.cd_url = $("sUrl").value.trim(); localStorage.cd_key = $("sKey").value.trim(); location.reload(); };
+  throw new Error("setup needed");
+}
+const sb = createClient(url, key);                                    // signed-in user
+const stranger = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, storageKey: "stranger" } }); // never signs in
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const toast = (t) => { $("toast").textContent = t; $("toast").style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").style.display = "none", 2600); };
+const timeout = (ms) => AbortSignal.timeout(ms);
+
+// ============================ AUTH ============================
+const msg = (t) => $("loginMsg").textContent = t;
+$("inBtn").onclick = async () => {
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value, password: $("pass").value });
+  if (error) msg(error.message); else start();
+};
+$("upBtn").onclick = async () => {
+  const { data, error } = await sb.auth.signUp({ email: $("email").value, password: $("pass").value });
+  if (error) msg(error.message);
+  else if (!data.session) msg("Turn off 'Confirm email' in Supabase Auth settings, then try again.");
+  else start();
+};
+$("guestBtn").onclick = async () => {
+  const { error } = await sb.auth.signInAnonymously();
+  if (error) msg(error.message + " (turn on Anonymous sign-ins in Supabase Auth)"); else start();
+};
+$("outBtn").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+let user = null, started = false;
+const { data: { session: existing } } = await sb.auth.getSession();
+if (existing) start(); else $("login").style.display = "flex";
+
+async function start() {
+  if (started) return; started = true;
+  $("login").style.display = "none";
+  user = (await sb.auth.getUser()).data.user;
+
+  sb.channel("live")
+    // shop
+    .on("postgres_changes", { event: "*", schema: "public", table: "stickers" }, (p) => upsertSticker(p.new))
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "sales_feed" }, (p) => onSale(p.new))
+    // doctor
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "health_metrics" }, (p) => onBeat(p.new))
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "incident_log" }, (p) => addMsg(p.new.message, p.new.kind, p.new.at))
+    .on("postgres_changes", { event: "*", schema: "public", table: "incidents" }, (p) => { loadHistory(); if (p.new?.status === "healed") snapChart(p.new.id); })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "settings" }, (p) => $("auto").checked = p.new.auto_heal)
+    .subscribe();
+
+  const room = sb.channel("watchers", { config: { presence: { key: user.id } } });
+  room.on("presence", { event: "sync" }, () => $("watching").textContent = `👀 ${Object.keys(room.presenceState()).length} watching`)
+      .subscribe((s) => { if (s === "SUBSCRIBED") room.track({ at: Date.now() }); });
+
+  await loadStickers();
+  makePlaceholders();
+  loadDoctor();
+  setInterval(friendsPicks, 5000); friendsPicks();
+  setInterval(leakCheck, 2500); leakCheck();
+  setInterval(watchdog, 3000);
+  setInterval(() => { if (Date.now() - lastSale > 7000) { $("ticker").classList.add("stopped"); $("ticker").textContent = "⏸ No sales for a few seconds. Something is wrong..."; } }, 2000);
+}
+
+// ============================ SHOP ============================
+const stickers = new Map();
+let tab = "all", lastSale = Date.now();
+const pub = (path) => sb.storage.from("stickers").getPublicUrl(path).data.publicUrl;
+
+async function loadStickers() {
+  const { data, error } = await sb.from("stickers").select("*").order("id").abortSignal(timeout(4000));
+  if (error) { setFrozen(true); return setTimeout(loadStickers, 3000); }
+  data.forEach((s) => stickers.set(s.id, s));
+  renderGrid();
+}
+function upsertSticker(s) { if (!s?.id) return; const old = stickers.get(s.id); stickers.set(s.id, s); renderCard(s, !old); }
+
+function emojiArt(s) {   // placeholder image until a real one is uploaded
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${s.color1}"/><stop offset="1" stop-color="${s.color2}"/></linearGradient></defs>
+  <rect x="20" y="20" width="360" height="360" rx="80" fill="url(#g)" stroke="#fff" stroke-width="16"/>
+  <text x="200" y="215" font-size="150" text-anchor="middle">${s.emoji}</text>
+  <text x="200" y="320" font-size="30" font-weight="800" fill="#fff" text-anchor="middle" font-family="system-ui">${esc(s.title.length > 22 ? s.title.slice(0, 21) + "…" : s.title)}</text></svg>`;
+}
+const imgSrc = (s) => s.image_path ? pub(s.image_path) : "data:image/svg+xml;utf8," + encodeURIComponent(emojiArt(s));
+
+function cardHTML(s) {
+  const soldOut = s.stock != null && s.sold >= s.stock;
+  const left = s.stock != null ? s.stock - s.sold : null;
+  return `${soldOut ? `<span class="badge">SOLD OUT</span>` : left != null ? `<span class="badge">LIMITED · ${left} left</span>` : s.category === "community" ? `<span class="badge" style="background:#7a5cff">NEW</span>` : ""}
+    <button class="swap" data-swap="${s.id}" title="Swap image">🖼</button>
+    <img src="${imgSrc(s)}" alt="" loading="lazy" />
+    <div class="t">${esc(s.title)}</div>${s.added_by ? `<div class="by">by ${esc(s.added_by)}</div>` : ""}
+    <div class="row"><button class="like" data-like="${s.id}">❤️ ${s.likes.toLocaleString()}</button><span class="price">Rs ${s.price}</span></div>
+    <button class="buy ${soldOut ? "sold" : ""}" data-buy="${s.id}" ${soldOut ? "disabled" : ""}>${soldOut ? "Sold out" : "Buy · send to WhatsApp"}</button>`;
+}
+function renderCard(s, isNew) {
+  if (!s) return;
+  const show = tab === "all" || tab === s.category;
+  let el = document.querySelector(`[data-card="${s.id}"]`);
+  if (!show) { el?.remove(); return; }
+  if (tab === "mine") return;
+  if (!el) {
+    el = document.createElement("div"); el.className = "st"; el.dataset.card = s.id;
+    if (isNew && s.category === "community") $("grid").insertBefore(el, $("grid").children[1]); else $("grid").appendChild(el);
+  }
+  el.innerHTML = cardHTML(s);
+}
+function renderGrid() {
+  document.querySelectorAll("[data-card]").forEach((e) => e.remove());
+  $("mineBox").style.display = tab === "mine" ? "block" : "none";
+  $("grid").style.display = tab === "mine" ? "none" : "grid";
+  if (tab === "mine") return loadMine();
+  [...stickers.values()].filter((s) => tab === "all" || s.category === tab)
+    .sort((a, b) => (b.category === "community") - (a.category === "community") || b.likes - a.likes)
+    .forEach((s) => renderCard(s));
+}
+$("tabs").onclick = (e) => { const t = e.target.dataset.tab; if (!t) return; tab = t;
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t)); renderGrid(); };
+
+function setFrozen(on) { $("shop").classList.toggle("frozen", on); }
+
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("button"); const d = btn?.dataset || {};
+  if (d.like) {
+    const { data } = await sb.rpc("shop_like", { p_sticker: Number(d.like) }).abortSignal(timeout(4000));
+    if (!data?.ok) toast("❄️ Likes are frozen right now");
+    else { btn.classList.add("pop"); setTimeout(() => btn.classList.remove("pop"), 400); }
+  }
+  if (d.buy) {
+    btn.disabled = true; btn.innerHTML = `<span class="spin"></span>`;
+    const { data, error } = await sb.rpc("shop_buy", { p_sticker: Number(d.buy) }).abortSignal(timeout(5000));
+    toast(error ? "❄️ Checkout is not responding" : data.ok ? "✅ " + data.msg : "⚠️ " + data.msg);
+    renderCard(stickers.get(Number(d.buy)));
+  }
+  if (d.swap) { swapId = Number(d.swap); $("swapFile").click(); }
+});
+
+function onSale(s) {
+  lastSale = Date.now(); $("ticker").classList.remove("stopped");
+  const st = stickers.get(s.sticker_id);
+  $("ticker").textContent = `${s.kind === "buy" ? "🛒" : "❤️"} ${s.buyer} ${s.kind === "buy" ? "bought" : "liked"} "${st?.title ?? "a sticker"}" ${st ? st.emoji : ""}`;
+}
+
+// Friends' picks: this is the feature that dies when the index is gone
+async function friendsPicks() {
+  if (tab === "mine") return;
+  $("picksChip").className = "chip"; $("picksChip").innerHTML = `<span class="spin"></span>`;
+  const t0 = performance.now();
+  const { data, error } = await sb.rpc("shop_friends_picks").abortSignal(timeout(6000));
+  const ms = Math.round(performance.now() - t0);
+  if (error || data?.frozen) { $("picksChip").className = "chip frozen"; $("picksChip").textContent = "❄️ not responding"; return; }
+  $("picks").innerHTML = data.ids.map((id) => `<span>${stickers.get(id)?.emoji ?? "✨"}</span>`).join("");
+  $("picksChip").className = "chip" + (data.ms > 150 ? " slow" : "");
+  $("picksChip").textContent = data.ms > 150 ? `🐢 loaded in ${ms.toLocaleString()} ms` : `⚡ loaded in ${ms} ms`;
+}
+async function loadMine() {
+  $("mineBox").innerHTML = `<span class="spin"></span> Loading your stickers...`;
+  const t0 = performance.now();
+  const { data, error } = await sb.rpc("shop_my_stickers").abortSignal(timeout(6000));
+  const ms = Math.round(performance.now() - t0);
+  if (error || data?.frozen) return $("mineBox").innerHTML = "❄️ Your stickers can't load right now.";
+  $("mineBox").innerHTML = `<b>My stickers</b> <span class="chip ${data.ms > 150 ? "slow" : ""}" style="float:right">${ms} ms</span><br><br>` +
+    (data.items.length ? data.items.map((i) => `${i.emoji} ${esc(i.title)} <small style="color:#8a7a66">· ${new Date(i.at).toLocaleDateString()}</small>`).join("<br>") : "Nothing yet. Buy one!");
+}
+
+// Privacy check: what does a logged-out stranger see?
+let leak = 0;
+async function leakCheck() {
+  const { data, count } = await stranger.from("customers").select("full_name,email,phone,last_purchase", { count: "exact" }).limit(6);
+  leak = count || 0;
+  if (leak > 0) {
+    $("leak").className = "leak bad";
+    $("leak").innerHTML = `🚨 <b>${leak.toLocaleString()} buyers exposed to anyone on the internet</b>
+      <table>${(data || []).map((c) => `<tr><td>${esc(c.full_name)}</td><td>${esc(c.email)}</td><td>${esc(c.phone)}</td><td>${esc(c.last_purchase)}</td></tr>`).join("")}</table>`;
+  } else { $("leak").className = "leak"; $("leak").innerHTML = "🔒 <b>Buyer list is private.</b> A logged-out visitor sees nothing here."; }
+  render();
+}
+
+// Storage: placeholder images for stickers that have none, and image swaps
+async function makePlaceholders() {
+  for (const s of stickers.values()) {
+    if (s.image_path) continue;
+    const path = `placeholder/${s.id}.svg`;
+    const { error } = await sb.storage.from("stickers").upload(path, new Blob([emojiArt(s)], { type: "image/svg+xml" }), { upsert: true, contentType: "image/svg+xml" });
+    if (!error) await sb.rpc("set_sticker_image", { p_sticker: s.id, p_image: path });
+  }
+}
+let swapId = null;
+$("swapFile").onchange = async () => {
+  const f = $("swapFile").files[0]; if (!f || !swapId) return;
+  const path = `custom/${swapId}-${Date.now()}.${f.name.split(".").pop()}`;
+  const { error } = await sb.storage.from("stickers").upload(path, f, { contentType: f.type });
+  if (error) return toast("Upload failed: " + error.message);
+  await sb.rpc("set_sticker_image", { p_sticker: swapId, p_image: path });
+  toast("🖼 Image swapped"); $("swapFile").value = "";
+};
+$("addBtn").onclick = () => $("addBox").style.display = "flex";
+$("aCancel").onclick = () => $("addBox").style.display = "none";
+$("aSave").onclick = async () => {
+  const f = $("aFile").files[0]; if (!f) return toast("Pick an image first");
+  $("aSave").disabled = true;
+  const path = `community/${crypto.randomUUID()}.${f.name.split(".").pop()}`;
+  const { error } = await sb.storage.from("stickers").upload(path, f, { contentType: f.type });
+  if (!error) {
+    const { error: e2 } = await sb.rpc("add_sticker", { p_title: $("aTitle").value, p_price: Number($("aPrice").value), p_image: path, p_by: user.email?.split("@")[0] || "guest" });
+    toast(e2 ? "Could not add: " + e2.message : "✨ Your sticker is live!");
+  } else toast("Upload failed: " + error.message);
+  $("aSave").disabled = false; $("addBox").style.display = "none"; $("aFile").value = ""; $("aTitle").value = "";
+};
+
+// ============================ CHAOS DOCTOR ============================
+const points = [];
+let lastStatus = "ok", lastBeat = 0, sickSince = null, doctorBusy = false;
+
+function addMsg(text, kind = "info", at = new Date()) {
+  const d = document.createElement("div");
+  d.className = "msg " + kind;
+  d.innerHTML = `<time>${new Date(at).toLocaleTimeString()}</time>`;
+  d.appendChild(document.createTextNode(text));
+  $("feed").appendChild(d); $("feed").scrollTop = 1e9;
+  if ($("voice").checked && (kind === "say" || kind === "ok") && "speechSynthesis" in window)
+    speechSynthesis.speak(new SpeechSynthesisUtterance(text.replace(/→/g, "to").replace(/ ms/g, " milliseconds")));
+}
+async function loadDoctor() {
+  const { data: hist } = await sb.from("health_metrics").select("*").order("id", { ascending: false }).limit(60);
+  (hist || []).reverse().forEach((m) => points.push({ ms: Number(m.avg_ms), status: m.status }));
+  const { data: old } = await sb.from("incident_log").select("*").order("id", { ascending: false }).limit(12);
+  (old || []).reverse().forEach((m) => addMsg(m.message, m.kind, m.at));
+  const { data: st } = await sb.from("settings").select("auto_heal").single();
+  if (st) $("auto").checked = st.auto_heal;
+  loadHistory(); render();
+}
+function onBeat(m) {
+  lastBeat = Date.now();
+  points.push({ ms: Number(m.avg_ms), status: m.status }); if (points.length > 60) points.shift();
+  if (lastStatus === "frozen" && m.status !== "frozen") loadStickers();
+  lastStatus = m.status; setFrozen(m.status === "frozen");
+  render();
+}
+function watchdog() {
+  if (started && Date.now() - lastBeat > 8000) $("banner").textContent = "⏳ Waiting for the database heartbeat (pg_cron)...";
+  if (sickSince && Date.now() - sickSince > 15000 && $("auto").checked && !doctorBusy) { addMsg("Backup trigger: the page is calling the doctor.", "bad"); callDoctor(); }
+}
+async function loadHistory() {
+  const { data } = await sb.from("incidents").select("id,status,problem,action,decided_by,heal_seconds,report_path,plan_before,plan_after")
+    .neq("status", "running").order("id", { ascending: false }).limit(4);
+  const icon = { healed: "✅", failed: "❌", undone: "↩️" };
+  $("history").innerHTML = (data || []).map((i) =>
+    `<div class="hrow">${icon[i.status] || "•"} #${i.id} ${esc(i.problem || i.status)} · <b>${esc(i.decided_by || "-")}</b>${i.heal_seconds ? ` · ${i.heal_seconds}s` : ""}` +
+    (i.plan_before ? `<br>Proof: <b>${esc(i.plan_before)}</b> → <b style="color:var(--ok)">${esc(i.plan_after)}</b>` : "") + "<br>" +
+    (i.report_path ? `<a data-file="${esc(i.report_path)}">report</a><a data-file="charts/incident-${i.id}.png">chart</a>` : "") +
+    (i.status === "healed" && i.action !== "kill_blocker" ? `<a data-undo="${i.id}">undo</a>` : "") + `</div>`).join("") || `<div class="hrow">No incidents yet. Press SABOTAGE.</div>`;
+}
+$("history").onclick = async (e) => {
+  const u = e.target.dataset.undo, f = e.target.dataset.file;
+  if (u) { const { data, error } = await sb.rpc("undo_fix", { p_id: Number(u) }); addMsg(error ? error.message : data, "sab"); loadHistory(); }
+  if (f) { const { data, error } = await sb.storage.from("reports").createSignedUrl(f, 120);
+    if (error) addMsg("File not ready yet: " + f, "bad"); else window.open(data.signedUrl, "_blank"); }
+};
+function snapChart(id) {
+  setTimeout(() => $("chart").toBlob((blob) => sb.storage.from("reports").upload(`charts/incident-${id}.png`, blob, { upsert: true, contentType: "image/png" })), 2500);
+}
+function slowFactor(ms) {
+  const ok = points.filter((q) => q.status === "ok").map((q) => q.ms).sort((a, b) => a - b);
+  return Math.max(2, Math.round(ms / Math.max(ok.length ? ok[Math.floor(ok.length / 2)] : 0.5, 0.1)));
+}
+function render() {
+  const p = points.at(-1) || { ms: 0, status: "ok" };
+  $("vSpeed").textContent = p.status === "frozen" ? "—" : `${p.ms} ms`;
+  $("tSpeed").className = "tile " + (p.status === "slow" ? "bad" : "");
+  $("vAvail").textContent = p.status === "frozen" ? "FROZEN" : "UP";
+  $("tAvail").className = "tile " + (p.status === "frozen" ? "bad" : "");
+  $("vSec").textContent = leak > 0 ? `LEAK ${leak}` : "Private";
+  $("tSec").className = "tile " + (leak > 0 ? "bad" : "");
+  const sick = p.status !== "ok" || leak > 0;
+  document.body.classList.toggle("sick", sick);
+  if (sick) {
+    if (!sickSince) sickSince = Date.now();
+    $("banner").textContent = "🚨 " + [p.status === "frozen" && "SHOP FROZEN", p.status === "slow" && `QUERIES ${slowFactor(p.ms)}x SLOWER`, leak > 0 && "BUYER DATA EXPOSED"].filter(Boolean).join(" · ");
+  } else if (sickSince) {
+    $("banner").textContent = `✅ HEALED in ${((Date.now() - sickSince) / 1000).toFixed(1)}s · no human touched it`;
+    sickSince = null; setTimeout(() => { if (!sickSince) $("banner").textContent = "SHOP HEALTHY"; }, 8000);
+  } else if (!$("banner").textContent.startsWith("✅")) $("banner").textContent = "SHOP HEALTHY";
+  drawChart();
+}
+function drawChart() {
+  const c = $("chart"), g = c.getContext("2d"), r = devicePixelRatio;
+  const W = c.width = c.clientWidth * r, H = c.height = 150 * r;
+  g.fillStyle = "#131a22"; g.fillRect(0, 0, W, H);
+  const y = (ms) => H - 14 * r - (Math.log10(Math.max(ms, 0.1)) + 1) / 4.1 * (H - 22 * r);
+  g.font = `${10 * r}px system-ui`; g.fillStyle = "#8b9bab"; g.strokeStyle = "#22303d"; g.lineWidth = 1;
+  for (const v of [0.1, 1, 10, 100, 1000]) { g.beginPath(); g.moveTo(34 * r, y(v)); g.lineTo(W, y(v)); g.stroke(); g.fillText(v + "", 2, y(v) + 4); }
+  const step = (W - 34 * r) / 59;
+  points.forEach((p, i) => { if (!i) return; const x = 34 * r + i * step, q = points[i - 1];
+    g.strokeStyle = p.status === "ok" ? "#2fd27a" : "#ff4d4f"; g.lineWidth = 3 * r;
+    g.beginPath(); g.moveTo(x - step, y(q.ms)); g.lineTo(x, y(p.ms)); g.stroke(); });
+}
+async function doctor(body = {}) {
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(`${url}/functions/v1/doctor`, { method: "POST", body: JSON.stringify(body),
+    headers: { apikey: key, Authorization: `Bearer ${session.access_token}`, "content-type": "application/json" } });
+  if (!r.ok) throw new Error(`doctor ${r.status}${r.status === 401 ? " (turn OFF Verify JWT on the function)" : ""}`);
+  return r.json();
+}
+async function callDoctor() {
+  if (doctorBusy) return; doctorBusy = true; $("doctorBtn").disabled = true;
+  try { await doctor(); } catch (e) { addMsg("Could not reach the doctor: " + e.message, "bad"); }
+  setTimeout(() => { doctorBusy = false; $("doctorBtn").disabled = false; if (sickSince) sickSince = Date.now(); }, 3000);
+}
+async function sabotage(kind) {
+  const { data, error } = await sb.rpc("sabotage", { kind });
+  addMsg(error ? "Sabotage failed: " + error.message : "💥 SABOTAGE: " + data, "sab");
+}
+$("sabotage").onclick = () => {
+  const ok = { index: lastStatus !== "slow", lock: lastStatus !== "frozen", leak: leak === 0 };
+  const opts = Object.keys(ok).filter((k) => ok[k]);
+  sabotage(opts[Math.floor(Math.random() * opts.length)] || "index");
+};
+document.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => sabotage(b.dataset.s));
+$("doctorBtn").onclick = callDoctor;
+$("auto").onchange = () => sb.rpc("set_auto_heal", { on_off: $("auto").checked });
+$("resetBtn").onclick = async () => {
+  $("resetBtn").disabled = true;
+  const { error } = await sb.rpc("reset_demo");
+  $("feed").innerHTML = ""; points.length = 0; sickSince = null;
+  addMsg(error ? "Reset failed: " + error.message : "Reset done. Shop healthy, limited sticker restocked, memory kept.", error ? "bad" : "ok");
+  $("resetBtn").disabled = false; loadHistory(); loadStickers();
+};
+$("qBtn").onclick = async () => {
+  $("results").innerHTML = `<div class="hrow">Searching...</div>`;
+  try {
+    const { results, error } = await doctor({ action: "search", q: $("q").value });
+    $("results").innerHTML = results.length ? results.map((r) => `<div class="hrow"><b>${Math.round(r.similarity * 100)}%</b> #${r.id} ${esc(r.problem)} → ${esc(r.action)} · ${r.heal_seconds}s</div>`).join("")
+      : `<div class="hrow">${esc(error || "No past incidents yet. Break something first.")}</div>`;
+  } catch (e) { $("results").innerHTML = `<div class="hrow">${esc(e.message)}</div>`; }
+};
+</script>
+</body>
+</html>
