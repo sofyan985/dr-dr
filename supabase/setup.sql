@@ -337,3 +337,146 @@ begin
   return res || jsonb_build_object('top_queries', tq);
 end $$;
 
+-- =====================================================================
+-- 6b) HEARTBEAT: the database checks itself every 2 seconds (pg_cron).
+-- If it's sick, it calls the doctor Edge Function itself (pg_net), using
+-- the project URL + secret kept in Supabase Vault. No browser needed.
+-- =====================================================================
+create or replace function heartbeat() returns void
+language plpgsql security definer set search_path = public, extensions set lock_timeout = '700ms'
+as $$
+declare h jsonb; prev text; v_auto boolean; v_last timestamptz; url text; secret text; sid int; n int;
+  names text[] := array['Ayesha','Hamza','Sara','Bilal','Zara','Usman','Hira','Ali','Mehak','Omar','Noor','Fahad'];
+begin
+  h := probe();
+
+  -- Shop traffic: a few people buy and like stickers every beat.
+  -- If the shop is frozen this simply fails, so the live ticker stops.
+  begin
+    for n in 1..(2 + floor(random() * 3)::int) loop
+      select id into sid from stickers
+        where stock is null or sold < stock
+        order by (case when stock is not null then random() * 0.4 else random() end) limit 1;
+      exit when sid is null;
+      insert into orders (user_id, sticker_id, amount, status)
+        select 1 + floor(random() * 20000)::int, sid, price, 'paid' from stickers where id = sid;
+      update stickers set sold = sold + 1, likes = likes + 1 + floor(random() * 3)::int where id = sid;
+    end loop;
+    if sid is not null then insert into sales_feed (sticker_id, buyer, kind)
+      values (sid, names[1 + floor(random() * 12)::int] || ' ' || chr(65 + floor(random() * 26)::int) || '.',
+              case when random() < 0.6 then 'buy' else 'like' end); end if;
+    delete from sales_feed where id < (select max(id) - 200 from sales_feed);
+  exception when lock_not_available then null;
+  end;
+  select status into prev from health_metrics order by id desc offset 1 limit 1;
+  select auto_heal, last_doctor_call into v_auto, v_last from settings where id = 1;
+
+  if v_auto
+     and ((h->>'status' <> 'ok' and coalesce(prev, 'ok') <> 'ok') or (h->>'policy_drift')::boolean)
+     and coalesce(v_last, 'epoch') < now() - interval '8 seconds'
+     and not exists (select 1 from incidents where status = 'running' and started_at > now() - interval '45 seconds')
+  then
+    select decrypted_secret into url from vault.decrypted_secrets where name = 'project_url';
+    select decrypted_secret into secret from vault.decrypted_secrets where name = 'cron_secret';
+    if url is not null then
+      update settings set last_doctor_call = now() where id = 1;
+      perform net.http_post(
+        url := rtrim(url, '/') || '/functions/v1/doctor',
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', coalesce(secret, '')),
+        body := jsonb_build_object('source', 'database heartbeat'),
+        timeout_milliseconds := 60000);
+    end if;
+  end if;
+
+  -- keep the cron log small (runs every 2 s)
+  begin
+    delete from cron.job_run_details where end_time < now() - interval '10 minutes';
+  exception when others then null;
+  end;
+end $$;
+select cron.schedule('chaos-heartbeat', '2 seconds', 'select public.heartbeat()');
+
+-- =====================================================================
+-- 6c) SHOP FEATURES (called by signed-in shoppers from the left side)
+-- =====================================================================
+-- Each signed-in user gets a stable "buyer number" from their Auth id.
+create or replace function my_buyer_id() returns int language sql stable as $$
+  select 1 + abs(hashtext(coalesce(auth.uid()::text, 'guest'))) % 20000;
+$$;
+
+-- "Friends' picks": checks what 25 of your friends bought. Fast with the
+-- index, painfully slow without it.
+create or replace function shop_friends_picks() returns jsonb
+language plpgsql security definer set search_path = public set lock_timeout = '1500ms'
+as $$
+declare t0 timestamptz := clock_timestamp(); uid int; picks jsonb := '[]'; sid int;
+begin
+  for i in 1..25 loop
+    uid := 1 + floor(random() * 20000)::int;
+    select sticker_id into sid from orders where user_id = uid order by created_at desc limit 1;
+  end loop;
+  select coalesce(jsonb_agg(id), '[]') into picks from (select id from stickers order by random() limit 3) x;
+  return jsonb_build_object('ms', round(extract(epoch from clock_timestamp() - t0) * 1000), 'ids', picks);
+exception when lock_not_available then
+  return jsonb_build_object('ms', null, 'frozen', true);
+end $$;
+
+-- "My stickers": everything you've bought
+create or replace function shop_my_stickers() returns jsonb
+language plpgsql security definer set search_path = public set lock_timeout = '1500ms'
+as $$
+declare t0 timestamptz := clock_timestamp(); res jsonb; uid int := my_buyer_id();
+begin
+  select coalesce(jsonb_agg(jsonb_build_object('title', s.title, 'emoji', s.emoji, 'at', o.created_at)), '[]') into res
+  from (select sticker_id, created_at from orders where user_id = uid order by created_at desc limit 8) o
+  join stickers s on s.id = o.sticker_id;
+  return jsonb_build_object('ms', round(extract(epoch from clock_timestamp() - t0) * 1000), 'items', res);
+exception when lock_not_available then
+  return jsonb_build_object('frozen', true);
+end $$;
+
+create or replace function shop_buy(p_sticker int) returns jsonb
+language plpgsql security definer set search_path = public set lock_timeout = '2000ms'
+as $$
+declare v_stock int; v_sold int; v_price int;
+begin
+  select stock, sold, price into v_stock, v_sold, v_price from stickers where id = p_sticker for update;
+  if v_stock is not null and v_sold >= v_stock then
+    return jsonb_build_object('ok', false, 'msg', 'SOLD OUT');
+  end if;
+  insert into orders (user_id, sticker_id, amount, status) values (my_buyer_id(), p_sticker, v_price, 'paid');
+  update stickers set sold = sold + 1 where id = p_sticker;
+  insert into sales_feed (sticker_id, buyer, kind) values (p_sticker, 'You', 'buy');
+  return jsonb_build_object('ok', true, 'msg', 'Bought! Sent to your WhatsApp');
+exception when lock_not_available then
+  return jsonb_build_object('ok', false, 'msg', 'Checkout frozen. Try again in a moment.');
+end $$;
+
+create or replace function shop_like(p_sticker int) returns jsonb
+language plpgsql security definer set search_path = public set lock_timeout = '1500ms'
+as $$
+declare n int;
+begin
+  update stickers set likes = likes + 1 where id = p_sticker returning likes into n;
+  insert into sales_feed (sticker_id, buyer, kind) values (p_sticker, 'You', 'like');
+  return jsonb_build_object('ok', true, 'likes', n);
+exception when lock_not_available then
+  return jsonb_build_object('ok', false, 'msg', 'Likes frozen');
+end $$;
+
+-- Attendees add their own sticker (image already uploaded to Storage)
+create or replace function add_sticker(p_title text, p_price int, p_image text, p_by text) returns int
+language plpgsql security definer set search_path = public set lock_timeout = '2000ms'
+as $$
+declare new_id int := nextval('sticker_ids');
+begin
+  insert into stickers (id, title, emoji, category, price, likes, seed_likes, sold, seed_sold, color1, color2, image_path, added_by)
+  values (new_id, left(coalesce(nullif(trim(p_title), ''), 'Untitled sticker'), 60), '✨', 'community',
+          greatest(9, least(coalesce(p_price, 49), 999)), 0, 0, 0, 0, '#222', '#7aa2ff', p_image, left(p_by, 40));
+  return new_id;
+end $$;
+
+-- Swap the picture of an existing sticker
+create or replace function set_sticker_image(p_sticker int, p_image text) returns void
+language sql security definer set search_path = public
+as $$ update stickers set image_path = p_image where id = p_sticker; $$;
