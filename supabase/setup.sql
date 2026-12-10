@@ -480,3 +480,116 @@ end $$;
 create or replace function set_sticker_image(p_sticker int, p_image text) returns void
 language sql security definer set search_path = public
 as $$ update stickers set image_path = p_image where id = p_sticker; $$;
+
+-- Doctor's memory: find the most similar past incidents (pgvector cosine search)
+create or replace function match_incidents(q extensions.vector(768), n int default 3)
+returns table (id bigint, problem text, action text, summary text, heal_seconds numeric,
+               started_at timestamptz, similarity float)
+language sql stable security definer set search_path = public, extensions
+as $$
+  select i.id, i.problem, i.action, i.summary, i.heal_seconds, i.started_at,
+         1 - (i.embedding <=> q) as similarity
+  from incidents i
+  where i.embedding is not null and i.status = 'healed'
+  order by i.embedding <=> q
+  limit n;
+$$;
+
+create or replace function set_auto_heal(on_off boolean) returns boolean
+language sql security definer set search_path = public
+as $$ update settings set auto_heal = on_off where id = 1 returning auto_heal; $$;
+
+-- PROOF: run the shop's top query for real (EXPLAIN ANALYZE) and report
+-- which plan Postgres used and how long it took. e.g. "Seq Scan 45 ms".
+create or replace function plan_proof() returns text
+language plpgsql security definer set search_path = public set lock_timeout = '500ms'
+as $$
+declare r record; node text; ms text;
+begin
+  for r in execute 'explain analyze select sum(amount) from orders where user_id = 4242' loop
+    if node is null then
+      node := substring(r."QUERY PLAN" from '((?:Parallel |Bitmap Heap |Bitmap Index |Index Only |Index |Seq )+Scan)');
+    end if;
+    if r."QUERY PLAN" like 'Execution Time:%' then
+      ms := substring(r."QUERY PLAN" from '([0-9.]+) ms');
+    end if;
+  end loop;
+  return coalesce(node, 'Scan') || ' ' || coalesce(ms, '?') || ' ms';
+exception when lock_not_available then
+  return 'Blocked (table locked)';
+end $$;
+
+-- UNDO: one click puts back what the AI changed (and pauses auto-heal so it stays put).
+create or replace function undo_fix(p_id bigint) returns text
+language plpgsql security definer set search_path = public set lock_timeout = '3000ms'
+as $$
+declare i incidents; p jsonb; r record; msg text;
+begin
+  select * into i from incidents where id = p_id;
+  if i.id is null or i.status <> 'healed' or i.undone_at is not null then
+    return 'Nothing to undo for incident #' || p_id;
+  end if;
+  update settings set auto_heal = false where id = 1;
+
+  if i.action = 'create_index' then
+    drop index if exists orders_user_id_idx;
+    msg := 'Undo #' || p_id || ': removed the index the AI created.';
+  elsif i.action = 'restore_policy' then
+    for r in select policyname from pg_policies where schemaname = 'public' and tablename = 'customers' loop
+      execute format('drop policy if exists %I on public.customers', r.policyname);
+    end loop;
+    for p in select * from jsonb_array_elements(coalesce(i.undo_data, '[]')) loop
+      execute format('create policy %I on public.customers for %s using (%s)',
+        p->>'name', coalesce(p->>'cmd', 'SELECT'), coalesce(p->>'using', 'false'));
+    end loop;
+    msg := 'Undo #' || p_id || ': put the old security rules back.';
+  else
+    return 'Incident #' || p_id || ' cannot be undone: a stopped session cannot be restarted.';
+  end if;
+
+  update incidents set undone_at = now(), status = 'undone' where id = p_id;
+  insert into incident_log (incident_id, kind, message) values (p_id, 'bad', msg || ' Auto-heal paused.');
+  return msg;
+end $$;
+
+-- =====================================================================
+-- 7) RESET: put everything back to healthy (for rehearsals)
+-- =====================================================================
+create or replace function reset_demo() returns text
+language plpgsql security definer set search_path = public, extensions
+as $$
+begin
+  perform fix_kill_blocker();
+  perform fix_create_index();
+  perform fix_restore_policy();
+  -- keep incidents: they are the doctor's memory. Just clear the live screen.
+  update incidents set status = 'failed', ended_at = now() where status = 'running';
+  truncate incident_log, health_metrics, sales_feed;
+  update stickers set likes = seed_likes, sold = seed_sold;   -- limited sticker can sell out again
+  update settings set auto_heal = true, last_doctor_call = null where id = 1;
+  begin perform extensions.pg_stat_statements_reset(); exception when others then null; end;
+  return 'All healthy again.';
+end $$;
+
+-- =====================================================================
+-- 8) WHO MAY CALL WHAT
+-- Signed-in engineers (authenticated): sabotage, reset, auto-heal switch.
+-- Doctor only (service_role): vitals, memory search, the fixes.
+-- Strangers (anon): nothing. (Except reading customers if RLS is broken!)
+-- =====================================================================
+revoke execute on function fix_create_index(), fix_kill_blocker(), fix_restore_policy(),
+  doctor_snapshot(), chaos_lock_job(), heartbeat(), probe(), match_incidents(extensions.vector, int),
+  sabotage(text), reset_demo(), set_auto_heal(boolean), plan_proof(), undo_fix(bigint)
+  from public, anon, authenticated;
+grant execute on function fix_create_index(), fix_kill_blocker(), fix_restore_policy(),
+  doctor_snapshot(), probe(), match_incidents(extensions.vector, int), plan_proof() to service_role;
+grant execute on function sabotage(text), reset_demo(), set_auto_heal(boolean), undo_fix(bigint) to authenticated, service_role;
+revoke execute on function shop_friends_picks(), shop_my_stickers(), shop_buy(int), shop_like(int),
+  add_sticker(text, int, text, text), set_sticker_image(int, text) from public, anon;
+grant execute on function shop_friends_picks(), shop_my_stickers(), shop_buy(int), shop_like(int),
+  add_sticker(text, int, text, text), set_sticker_image(int, text), my_buyer_id() to authenticated, service_role;
+
+notify pgrst, 'reload schema';
+
+-- Quick check: should show ~1,000,000
+select count(*) as orders_created from orders;
