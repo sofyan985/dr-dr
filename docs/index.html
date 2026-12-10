@@ -451,7 +451,7 @@ async function leakCheck() {
 
 // Storage: placeholder images for stickers that have none, and image swaps
 // Real sticker pictures shipped next to this page (web/stickers/). First login copies them into Storage.
-const SEED_IMAGES = { 5: "salary-dance.png", 6: "weekend-vibes.png", 2: "my-man.png", 10: "reading-list.png", 9: "half-day.png" };
+const SEED_IMAGES = { 5: "salary-dance.png", 6: "weekend-vibes.png", 2: "my-man.png", 10: "reading-list.png", 9: "half-day.png", 3: "heartbroken.png", 12: "happy-tears.png" };
 async function makePlaceholders() {
   for (const [id, file] of Object.entries(SEED_IMAGES)) {
     const s = stickers.get(Number(id)); const path = `seed/${file}`;
